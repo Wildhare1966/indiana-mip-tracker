@@ -3822,3 +3822,5 @@ html[data-theme="light"] [style*="color:#c7adff" i]:not([style*="background:#c7a
 @container mrd-profile (min-width: 628px) {
   .member-detail-inline .detail-body > .dossier-member { grid-column: 1 / span 2; }
 }
+/* p246r4: a profile says why its socials are blank when the member_profiles read failed. */
+.profiles-note { margin-top: 6px; font-size: 10px; color: var(--warn); line-height: 1.4; }

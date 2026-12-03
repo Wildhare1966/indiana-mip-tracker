@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p246r3 -->
+<!-- MIP build p246r4 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p246r3">
+<link rel="stylesheet" href="styles.css?v=p246r4">
 </head>
 <body>
 
@@ -2565,6 +2565,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     checkMuniDataBanner();
     refreshMuniDataIfStale().then(changed => {
       if (!changed) return;
+      // p246r4: the refresh replaced every member object; carry the profiles (socials, background) over.
+      if (LAST_MEMBER_PROFILES) mergeMemberProfiles(LAST_MEMBER_PROFILES);
       renderCore();
       if (typeof currentMuni !== 'undefined' && currentMuni) {
         const m = MUNICIPALITIES.find(x => x.id === currentMuni.id);
@@ -4608,6 +4610,7 @@ function renderMemberDetail(mem) {
         ${mem.twitter ? `<a href="${escUrl(mem.twitter)}" target="_blank" rel="noopener" class="social-link social-twitter"><span class="social-icon">X</span> Twitter / X</a>` : `<span class="social-link social-placeholder"><span class="social-icon">X</span> Twitter / X <span class="social-empty">—</span></span>`}
         ${mem.campaign_site ? `<a href="${escUrl(mem.campaign_site)}" target="_blank" rel="noopener" class="social-link social-campaign"><span class="social-icon">&#9670;</span> Campaign Site</a>` : `<span class="social-link social-placeholder"><span class="social-icon">&#9670;</span> Campaign Site <span class="social-empty">—</span></span>`}
       </div>
+      ${memberProfilesNote()}
     </div>
 
     ${memberDossierHtml}
@@ -7228,10 +7231,17 @@ async function fetchAndMergeMemberProfiles() {
   const cached = localStorage.getItem(PROFILE_CACHE_KEY);
   const cachedTs = localStorage.getItem(PROFILE_CACHE_TS_KEY);
 
-  if (cached && cachedTs) {
+  // p246r4 (Ty 12/03, "social media links are not working"): only a LIST is a profile cache. Until now an
+  // error reply ({"error":"Unauthorized","code":403} without the operator token) was cached for 24 h as if it
+  // were the profiles, so every profile showed no socials / background with no message.
+  let cachedList = null;
+  try { const c = JSON.parse(cached || 'null'); if (Array.isArray(c) && c.length) cachedList = c; } catch (e) {}
+
+  if (cachedList && cachedTs) {
     const age = (Date.now() - new Date(cachedTs).getTime()) / (1000 * 60 * 60);
     if (age < ttlHours) {
-      try { mergeMemberProfiles(JSON.parse(cached)); } catch(e) {}
+      MEMBER_PROFILES_STATUS = { ok: true, source: 'cache', at: cachedTs, rows: cachedList.length };
+      mergeMemberProfiles(cachedList);
       return;
     }
   }
@@ -7239,19 +7249,35 @@ async function fetchAndMergeMemberProfiles() {
   try {
     const resp = await fetch(url + '&action=member_profiles', { signal: AbortSignal.timeout(30000) });
     const data = await resp.json();
+    if (!Array.isArray(data)) throw new Error((data && (data.error || data.message)) || 'unexpected reply');
     localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
     localStorage.setItem(PROFILE_CACHE_TS_KEY, new Date().toISOString());
+    MEMBER_PROFILES_STATUS = { ok: true, source: 'live', at: new Date().toISOString(), rows: data.length };
     mergeMemberProfiles(data);
   } catch(e) {
     console.warn('Profile fetch failed:', e.message);
-    if (cached) {
-      try { mergeMemberProfiles(JSON.parse(cached)); } catch(ex) {}
-    }
+    MEMBER_PROFILES_STATUS = { ok: !!cachedList, source: cachedList ? 'stale cache' : 'none', at: cachedTs, error: String(e && e.message || e) };
+    if (cachedList) mergeMemberProfiles(cachedList);
+    else if (typeof selectedMember !== 'undefined' && selectedMember) renderMemberDetail(selectedMember);   // show the reason
   }
 }
 
+// p246r4: the last good profile list, so it can be merged again when the roster is replaced by a later refresh,
+// and the state of the last load, so a profile can say why it has no socials instead of showing blanks.
+let LAST_MEMBER_PROFILES = null;
+let MEMBER_PROFILES_STATUS = null;
+function memberProfilesNote() {
+  const s = MEMBER_PROFILES_STATUS;
+  if (!s || s.ok) return '';
+  const why = /unauthori[sz]ed|403/i.test(s.error || '')
+    ? 'the backend wants the operator token (Settings → Operator Access), then reload'
+    : (s.error || 'no reply');
+  return `<div class="profiles-note">Profile data did not load — ${esc(why)}. Social links and background come from it.</div>`;
+}
+
 function mergeMemberProfiles(profiles) {
-  if (!profiles || !profiles.length) return;
+  if (!Array.isArray(profiles) || !profiles.length) return;
+  LAST_MEMBER_PROFILES = profiles;
   const profilesByKey = new Map();
   profiles.forEach(p => profilesByKey.set(p.member_key, p));
 
@@ -7285,6 +7311,13 @@ function mergeMemberProfiles(profiles) {
       });
     });
   });
+  // p246r4: the profiles land seconds after first paint, so a profile opened before then was drawn without
+  // socials / background and never redrawn. Redraw the open one, on the current roster's object.
+  if (typeof selectedMember !== 'undefined' && selectedMember && typeof currentMuni !== 'undefined' && currentMuni) {
+    const m = MUNICIPALITIES.find(x => x.id === currentMuni.id);
+    const fresh = m && [...(m.council || []), ...(m.pc || [])].find(x => x.name === selectedMember.name && x.body === selectedMember.body);
+    if (fresh) { selectedMember = fresh; renderMemberDetail(fresh); }
+  }
 }
 
 async function refreshMemberProfiles() {
