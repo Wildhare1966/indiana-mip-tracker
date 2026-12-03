@@ -3625,6 +3625,9 @@ body.agenda-panel-locked { overflow: hidden; }
 .member-detail-inline .detail-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 28px; align-items: start; }
 .member-detail-inline .detail-body > .detail-section { min-width: 0; }
 .member-detail-inline .detail-body > :not(.detail-section) { grid-column: 1 / -1; }
+/* p245r3: Key Stats and Relationship Notes share the first column. */
+.detail-stack { display: flex; flex-direction: column; gap: 12px; }
+.member-detail-inline .detail-body > .detail-stack { grid-column: auto; min-width: 0; }
 .member-detail-inline .detail-row { justify-content: flex-start; gap: 14px; }
 .member-detail-inline .detail-key { min-width: 90px; }
 .member-detail-inline .detail-val { text-align: left; }
