@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p245r3 -->
+<!-- MIP build p246r1 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -8,10 +8,10 @@
      newly-deployed FE reaches users without manual hard-reload. -->
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p245r3">
+<link rel="stylesheet" href="styles.css?v=p246r1">
 </head>
 <body>
 
@@ -3271,6 +3271,7 @@ function renderMuniPanel() {
           <div class="summary-val" style="text-align:left;line-height:1.5;">${esc(m.notes) || '—'}</div>
         </div>
       </div>
+      <div id="muni-dossier-${esc(m.id)}" style="display:${summaryOpen?'block':'none'};">${renderMuniDossier(m)}</div>
       ${renderMuniUpdateLog(m)}
     </div>`}
 
@@ -4132,6 +4133,122 @@ function toggleMuniSummary(muniId) {
   renderMuniPanel();
 }
 
+// ── p246r1 (AGD-266, Ty 2026-12-03): the municipal dossier on the profile pages ──
+// Source: indiana-agenda-tracker/tools/p266_dossier.py `site`, which writes dossier/<muni>.json next to this page.
+// That file is INTERNAL ONLY and GITIGNORED (this repo is public): only Ty's local MRD server serves it. Anywhere
+// it is missing, nothing below renders and the page looks as it did before. Body-level sections (M1, M2, M3, limits)
+// go in the Municipality Summary, one collapsed block each; a member's own votes go in a collapsed field on the
+// profile, beside the Key Stats / Relationship Notes column. Everything starts collapsed.
+const MUNI_DOSSIER_FILES = { westfield: 'dossier/westfield.json' };
+const MUNI_DOSSIER = {};          // muni id -> data, or null while loading / when absent
+const dossierOpenByKey = {};      // block key -> open (kept across re-renders, not across reloads)
+function loadMuniDossier(muniId) {
+  if (!MUNI_DOSSIER_FILES[muniId] || (muniId in MUNI_DOSSIER)) return;
+  MUNI_DOSSIER[muniId] = null;
+  fetch(MUNI_DOSSIER_FILES[muniId], { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || !d.sections) return;
+      MUNI_DOSSIER[muniId] = d;
+      if (!currentMuni || currentMuni.id !== muniId) return;
+      var box = document.getElementById('muni-dossier-' + muniId);
+      if (box) box.innerHTML = renderMuniDossier(currentMuni);
+      if (selectedMember) renderMemberDetail(selectedMember);
+    })
+    .catch(function () {});
+}
+function dossierSegs(segs) {
+  return (segs || []).map(function (s) {
+    return s.href ? `<a href="${escUrl(s.href)}" target="_blank" rel="noopener">${esc(s.t)}</a>` : esc(s.t);
+  }).join('');
+}
+function dossierToggle(key, label, extraClass) {
+  const open = !!dossierOpenByKey[key];
+  return `<button type="button" class="dossier-toggle${extraClass ? ' ' + extraClass : ''}" aria-expanded="${open}" onclick="toggleDossierBlock('${escAttr(key)}', this)"><span class="dossier-caret">${open ? '▼' : '▶'}</span> ${label}</button>`;
+}
+function toggleDossierBlock(key, btn) {
+  const open = !dossierOpenByKey[key];
+  dossierOpenByKey[key] = open;
+  btn.setAttribute('aria-expanded', String(open));
+  const caret = btn.querySelector('.dossier-caret');
+  if (caret) caret.textContent = open ? '▼' : '▶';
+  const lab = btn.querySelector('.dossier-label');
+  if (lab && btn.dataset.openLabel) lab.textContent = open ? btn.dataset.openLabel : btn.dataset.closedLabel;
+  const body = btn.parentElement && btn.parentElement.querySelector(':scope > .dossier-body');
+  if (body) body.hidden = !open;
+}
+function dossierTable(t) {
+  return `${t.title ? `<div class="dossier-subhead">${esc(t.title)}</div>` : ''}<div class="dossier-table-wrap"><table class="dossier-table">
+    <thead><tr>${t.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+    <tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function renderMuniDossier(m) {
+  loadMuniDossier(m.id);
+  const d = MUNI_DOSSIER[m.id];
+  if (!d) return '';
+  const blocks = d.sections.map(function (s) {
+    const key = m.id + ':' + s.id;
+    return `<div class="dossier-block">
+      ${dossierToggle(key, `${s.tag ? `<span class="dossier-tag">${esc(s.tag)}</span>` : ''}${esc(s.title)}`)}
+      <div class="dossier-body"${dossierOpenByKey[key] ? '' : ' hidden'}>
+        ${s.intro ? `<div class="dossier-intro">${esc(s.intro)}</div>` : ''}
+        ${(s.tables || []).map(dossierTable).join('')}
+        ${(s.lists || []).map(l => `<div class="dossier-subhead">${esc(l.title)}</div>
+          <ul class="dossier-list">${l.items.map(it => `<li>${dossierSegs(it)}</li>`).join('')}</ul>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="dossier-box">
+    <div class="summary-key dossier-head">Municipal dossier · votes · built ${esc(d.built)} <span class="dossier-internal">${esc(d.label || 'INTERNAL ONLY')}</span></div>
+    ${blocks}
+  </div>`;
+}
+// Names in the dossier come from the minutes / roll calls; the roster may add a middle initial or a suffix.
+function dossierNameKey(s) {
+  const t = String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z\s'-]/g, ' ').split(/\s+/)
+    .filter(w => w && !/^(jr|sr|ii|iii|iv|dr|mr|mrs|ms)$/.test(w) && w.length > 1);
+  return t.length ? t[0] + ' ' + t[t.length - 1] : '';
+}
+function memberDossierRecords(mem) {
+  const d = currentMuni && MUNI_DOSSIER[currentMuni.id];
+  if (!d || !d.members || !mem) return [];
+  const want = dossierNameKey(mem.name);
+  if (!want) return [];
+  const out = [];
+  ['PC', 'Council'].forEach(function (b) {
+    const recs = d.members[b] || {};
+    Object.keys(recs).forEach(function (n) { if (dossierNameKey(n) === want) out.push(recs[n]); });
+  });
+  // the record for the body this profile sits under comes first
+  const mine = /plan|pc/i.test(String(mem.body || '')) ? 'PC' : 'Council';
+  out.sort((a, b) => (a.body === mine ? 0 : 1) - (b.body === mine ? 0 : 1));
+  return out;
+}
+function renderMemberDossier(mem) {
+  const recs = memberDossierRecords(mem);
+  if (!recs.length) return '';
+  const d = MUNI_DOSSIER[currentMuni.id];
+  const key = currentMuni.id + ':member:' + dossierNameKey(mem.name);
+  const body = recs.map(function (r) {
+    const list = r.motions.length
+      ? `<ul class="dossier-list">${r.motions.map(x => `<li>${dossierSegs([x.link])} ${esc(x.label)}${x.title && /^(\d{4}-[A-Z]|Ord |Res |PC Order)/.test(x.label) ? ' — ' + esc(x.title) : ''} (${esc(x.count)})${x.abstain ? ' · abstained' : ''}</li>`).join('')}</ul>`
+      : `<div class="dossier-intro">Voted with the majority on every recorded motion.</div>`;
+    return `<div class="dossier-subhead">${esc(r.body_name)} · ${esc(r.window[0])} to ${esc(r.window[1])}</div>
+      <div class="detail-row"><span class="detail-key">Votes cast</span><span class="detail-val">${esc(r.votes_cast)}</span></div>
+      <div class="detail-row"><span class="detail-key">Against the majority</span><span class="detail-val">${esc(r.against)} (${esc(r.share)})</span></div>
+      <div class="detail-row"><span class="detail-key">Abstained</span><span class="detail-val">${esc(r.abstained)}</span></div>
+      ${r.motions.length ? `<div class="dossier-intro" style="margin-top:6px;">Votes against the majority or abstentions:</div>` : ''}${list}`;
+  }).join('');
+  return `<div class="detail-section dossier-member">
+    <div class="detail-section-label">Dossier · Voting Record</div>
+    ${dossierToggle(key, `<span class="dossier-label">${dossierOpenByKey[key] ? 'Collapse' : 'Expand'}</span>`, 'dossier-member-toggle').replace('<button ', '<button data-open-label="Collapse" data-closed-label="Expand" ')}
+    <div class="dossier-body"${dossierOpenByKey[key] ? '' : ' hidden'}>
+      ${body}
+      <div class="dossier-foot">${esc(d.label || 'INTERNAL ONLY')} · built ${esc(d.built)} · Council votes heard on the video roll call; Plan Commission votes from minutes. Body-wide tables are in the Municipality Summary.</div>
+    </div>
+  </div>`;
+}
+
 // P58.7 R7: hide member-detail pane when on the Public Hearings sub-tab so
 // the per-juris content gets full width for the hearings table.
 // P91 r3: also swap rails — Council/PC tabs hide the Tracked Projects rail
@@ -4457,6 +4574,8 @@ function renderMemberDetail(mem) {
       <button class="settings-add-btn" style="margin-top:4px;" onclick="saveMemberNotes('${escAttr(notesKey)}')">Save Notes</button>
     </div>
     </div>
+
+    ${renderMemberDossier(mem)}
 
     <div class="detail-section">
       <div class="detail-section-label">Political / Civic History</div>

@@ -18,3 +18,7 @@
 
 # Local server log (AGD-256): serve-mrd.py output + the MRD Server task launcher lines.
 serve-mrd.log
+
+# AGD-266 (p246r1): the municipal dossier JSON is INTERNAL ONLY. Written by
+# indiana-agenda-tracker/tools/p266_dossier.py site; served by the local MRD server only. Never commit it.
+dossier/
