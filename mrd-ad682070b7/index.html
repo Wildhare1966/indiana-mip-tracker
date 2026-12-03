@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p246r4 -->
+<!-- MIP build p246r5 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p246r4">
+<link rel="stylesheet" href="styles.css?v=p246r5">
 </head>
 <body>
 
@@ -4514,6 +4514,7 @@ function renderMemberDetail(mem) {
   const isVerified = localStorage.getItem(verifyKey) === 'true';
   const notesKey = `notes_${currentMuni?.id}_${mem.name.replace(/\s+/g,'_')}`;
   const savedNotes = localStorage.getItem(notesKey) || '';
+  applyMemberProfile(mem, currentMuni && currentMuni.id, mem.body);   // p246r5: survives any roster replacement
   const memberDossierHtml = renderMemberDossier(mem);
 
   panel.innerHTML = `
@@ -7268,11 +7269,22 @@ let LAST_MEMBER_PROFILES = null;
 let MEMBER_PROFILES_STATUS = null;
 function memberProfilesNote() {
   const s = MEMBER_PROFILES_STATUS;
-  if (!s || s.ok) return '';
+  if (!s) return `<div class="profiles-note">Profile data still loading — social links and background appear when it lands.</div>`;
+  if (s.ok) return '';
   const why = /unauthori[sz]ed|403/i.test(s.error || '')
     ? 'the backend wants the operator token (Settings → Operator Access), then reload'
     : (s.error || 'no reply');
   return `<div class="profiles-note">Profile data did not load — ${esc(why)}. Social links and background come from it.</div>`;
+}
+
+// p246r5: the profile map, kept so a profile is applied again when it is DRAWN (renderMemberDetail). Five code
+// paths replace MUNICIPALITIES with fresh member objects (cache read, live bootstrap, its failure fallback, the CDN
+// snapshot); any of them landing after the merge wiped socials / background. Applying at draw time covers them all.
+let PROFILE_BY_KEY = null;
+function applyMemberProfile(mem, muniId, bodyLabel) {
+  if (!PROFILE_BY_KEY || !mem || !mem.name || !muniId) return;
+  const p = PROFILE_BY_KEY.get(normalizeMemberKey(muniId, bodyLabel || mem.body || '', mem.name));
+  applyProfileFields_(mem, p);
 }
 
 function mergeMemberProfiles(profiles) {
@@ -7280,6 +7292,7 @@ function mergeMemberProfiles(profiles) {
   LAST_MEMBER_PROFILES = profiles;
   const profilesByKey = new Map();
   profiles.forEach(p => profilesByKey.set(p.member_key, p));
+  PROFILE_BY_KEY = profilesByKey;
 
   MUNICIPALITIES.forEach(muni => {
     ['council', 'pc'].forEach(bodyType => {
@@ -7287,7 +7300,20 @@ function mergeMemberProfiles(profiles) {
       const bodyLabel = bodyType === 'council' ? 'Council' : 'PC';
       members.forEach(mem => {
         const key = normalizeMemberKey(muni.id, bodyLabel, mem.name);
-        const p = profilesByKey.get(key);
+        applyProfileFields_(mem, profilesByKey.get(key));
+      });
+    });
+  });
+  // p246r4: the profiles land seconds after first paint, so a profile opened before then was drawn without
+  // socials / background and never redrawn. Redraw the open one, on the current roster's object.
+  if (typeof selectedMember !== 'undefined' && selectedMember && typeof currentMuni !== 'undefined' && currentMuni) {
+    const m = MUNICIPALITIES.find(x => x.id === currentMuni.id);
+    const fresh = m && [...(m.council || []), ...(m.pc || [])].find(x => x.name === selectedMember.name && x.body === selectedMember.body);
+    if (fresh) { selectedMember = fresh; renderMemberDetail(fresh); }
+  }
+}
+
+function applyProfileFields_(mem, p) {
         if (p && p.research_status === 'completed') {
           mem.professional_background = p.professional_background;
           mem.employment_history = p.employment_history || [];
@@ -7308,16 +7334,6 @@ function mergeMemberProfiles(profiles) {
           if (p.status) mem.status = p.status;
           if (p.profile_updated) mem._profile_updated = p.profile_updated;
         }
-      });
-    });
-  });
-  // p246r4: the profiles land seconds after first paint, so a profile opened before then was drawn without
-  // socials / background and never redrawn. Redraw the open one, on the current roster's object.
-  if (typeof selectedMember !== 'undefined' && selectedMember && typeof currentMuni !== 'undefined' && currentMuni) {
-    const m = MUNICIPALITIES.find(x => x.id === currentMuni.id);
-    const fresh = m && [...(m.council || []), ...(m.pc || [])].find(x => x.name === selectedMember.name && x.body === selectedMember.body);
-    if (fresh) { selectedMember = fresh; renderMemberDetail(fresh); }
-  }
 }
 
 async function refreshMemberProfiles() {
