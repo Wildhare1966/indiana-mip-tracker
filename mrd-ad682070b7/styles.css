@@ -3814,3 +3814,11 @@ html[data-theme="light"] [style*="color:#c7adff" i]:not([style*="background:#c7a
 .dossier-member .dossier-member-toggle { width: auto; border: 1px solid var(--border); border-radius: 4px; padding: 4px 10px; font-size: 11px; }
 .dossier-member .dossier-body { padding: 6px 0 0 0; }
 .dossier-foot { margin-top: 8px; font-size: 10px; color: var(--text-dim); }
+/* p246r2 (Ty, 2026-12-03): with a dossier record the Key Stats column is double width (two grid columns) and the
+   Voting Record replaces Relationship Notes under Key Stats; Key Stats itself keeps one column's width. Only when
+   the profile grid has room for two columns (300px min each + 28px gap); narrower, it stays one column. */
+.member-detail-inline .detail-body { container-type: inline-size; container-name: mrd-profile; }
+@container mrd-profile (min-width: 628px) {
+  .member-detail-inline .detail-body > .detail-stack.dossier-wide { grid-column: span 2; }
+  .detail-stack.dossier-wide > .detail-section:first-child { max-width: calc(50% - 14px); }
+}

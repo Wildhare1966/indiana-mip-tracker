@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p246r1 -->
+<!-- MIP build p246r2 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p246r1">
+<link rel="stylesheet" href="styles.css?v=p246r2">
 </head>
 <body>
 
@@ -4228,7 +4228,6 @@ function renderMemberDossier(mem) {
   const recs = memberDossierRecords(mem);
   if (!recs.length) return '';
   const d = MUNI_DOSSIER[currentMuni.id];
-  const key = currentMuni.id + ':member:' + dossierNameKey(mem.name);
   const body = recs.map(function (r) {
     const list = r.motions.length
       ? `<ul class="dossier-list">${r.motions.map(x => `<li>${dossierSegs([x.link])} ${esc(x.label)}${x.title && /^(\d{4}-[A-Z]|Ord |Res |PC Order)/.test(x.label) ? ' — ' + esc(x.title) : ''} (${esc(x.count)})${x.abstain ? ' · abstained' : ''}</li>`).join('')}</ul>`
@@ -4241,8 +4240,7 @@ function renderMemberDossier(mem) {
   }).join('');
   return `<div class="detail-section dossier-member">
     <div class="detail-section-label">Dossier · Voting Record</div>
-    ${dossierToggle(key, `<span class="dossier-label">${dossierOpenByKey[key] ? 'Collapse' : 'Expand'}</span>`, 'dossier-member-toggle').replace('<button ', '<button data-open-label="Collapse" data-closed-label="Expand" ')}
-    <div class="dossier-body"${dossierOpenByKey[key] ? '' : ' hidden'}>
+    <div class="dossier-body">
       ${body}
       <div class="dossier-foot">${esc(d.label || 'INTERNAL ONLY')} · built ${esc(d.built)} · Council votes heard on the video roll call; Plan Commission votes from minutes. Body-wide tables are in the Municipality Summary.</div>
     </div>
@@ -4514,6 +4512,7 @@ function renderMemberDetail(mem) {
   const isVerified = localStorage.getItem(verifyKey) === 'true';
   const notesKey = `notes_${currentMuni?.id}_${mem.name.replace(/\s+/g,'_')}`;
   const savedNotes = localStorage.getItem(notesKey) || '';
+  const memberDossierHtml = renderMemberDossier(mem);
 
   panel.innerHTML = `
     <div class="detail-header">${memberPhotoHtml(mem, 96)}<div>
@@ -4528,7 +4527,10 @@ function renderMemberDetail(mem) {
     <div class="detail-body">
     <!-- p245r3 (Ty, 2026-12-03): column order = Key Stats (with Relationship Notes under it), Political / Civic
          History, Professional Background, Civic Affiliations, Social Media. .detail-stack is one grid column. -->
-    <div class="detail-stack">
+    <!-- p246r2 (Ty, 2026-12-03): a member with a dossier record (Westfield) shows the Dossier Voting Record under
+         Key Stats IN PLACE OF Relationship Notes, always open, and the column is double width (.dossier-wide).
+         Saved notes stay in localStorage untouched. Members without a record are unchanged. -->
+    <div class="detail-stack${memberDossierHtml ? ' dossier-wide' : ''}">
     <div class="detail-section">
       <div class="detail-section-label">Key Stats</div>
       <div class="detail-row">
@@ -4568,14 +4570,12 @@ function renderMemberDetail(mem) {
       </div>
     </div>
 
-    <div class="detail-section">
+    ${memberDossierHtml || `<div class="detail-section">
       <div class="detail-section-label">Relationship Notes</div>
       <textarea id="member-notes-input" style="width:100%;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;padding:7px;resize:vertical;min-height:64px;outline:none;" placeholder="Add team notes, relationship context, past interactions...">${esc(savedNotes)}</textarea>
       <button class="settings-add-btn" style="margin-top:4px;" onclick="saveMemberNotes('${escAttr(notesKey)}')">Save Notes</button>
+    </div>`}
     </div>
-    </div>
-
-    ${renderMemberDossier(mem)}
 
     <div class="detail-section">
       <div class="detail-section-label">Political / Civic History</div>
