@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p246r2 -->
+<!-- MIP build p246r3 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p246r2">
+<link rel="stylesheet" href="styles.css?v=p246r3">
 </head>
 <body>
 
@@ -4527,10 +4527,11 @@ function renderMemberDetail(mem) {
     <div class="detail-body">
     <!-- p245r3 (Ty, 2026-12-03): column order = Key Stats (with Relationship Notes under it), Political / Civic
          History, Professional Background, Civic Affiliations, Social Media. .detail-stack is one grid column. -->
-    <!-- p246r2 (Ty, 2026-12-03): a member with a dossier record (Westfield) shows the Dossier Voting Record under
-         Key Stats IN PLACE OF Relationship Notes, always open, and the column is double width (.dossier-wide).
-         Saved notes stay in localStorage untouched. Members without a record are unchanged. -->
-    <div class="detail-stack${memberDossierHtml ? ' dossier-wide' : ''}">
+    <!-- p246r3 (Ty, 2026-12-03): a member with a dossier record (Westfield) has no Relationship Notes. Key Stats
+         stays one column, the four sections sit beside it, and the Dossier Voting Record (always open, double width)
+         is the next grid row, starting under Key Stats. Saved notes stay in localStorage untouched. Members without a
+         record are unchanged. -->
+    <div class="detail-stack">
     <div class="detail-section">
       <div class="detail-section-label">Key Stats</div>
       <div class="detail-row">
@@ -4570,7 +4571,7 @@ function renderMemberDetail(mem) {
       </div>
     </div>
 
-    ${memberDossierHtml || `<div class="detail-section">
+    ${memberDossierHtml ? '' : `<div class="detail-section">
       <div class="detail-section-label">Relationship Notes</div>
       <textarea id="member-notes-input" style="width:100%;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;padding:7px;resize:vertical;min-height:64px;outline:none;" placeholder="Add team notes, relationship context, past interactions...">${esc(savedNotes)}</textarea>
       <button class="settings-add-btn" style="margin-top:4px;" onclick="saveMemberNotes('${escAttr(notesKey)}')">Save Notes</button>
@@ -4608,6 +4609,8 @@ function renderMemberDetail(mem) {
         ${mem.campaign_site ? `<a href="${escUrl(mem.campaign_site)}" target="_blank" rel="noopener" class="social-link social-campaign"><span class="social-icon">&#9670;</span> Campaign Site</a>` : `<span class="social-link social-placeholder"><span class="social-icon">&#9670;</span> Campaign Site <span class="social-empty">—</span></span>`}
       </div>
     </div>
+
+    ${memberDossierHtml}
 
     ${mem._last_researched ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
       <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:9px;color:var(--text-dim);letter-spacing:0.05em;">
