@@ -3824,3 +3824,17 @@ html[data-theme="light"] [style*="color:#c7adff" i]:not([style*="background:#c7a
 }
 /* p246r4: a profile says why its socials are blank when the member_profiles read failed. */
 .profiles-note { margin-top: 6px; font-size: 10px; color: var(--warn); line-height: 1.4; }
+
+/* p250r1 / AGD-289: Tracked Topics Matched + Meeting type dropdowns of checkboxes (All / None). */
+.tt-ms { position: relative; }
+.tt-ms-btn { font-size: 12px; padding: 4px 8px; background: var(--card, #1a1a1a); color: inherit; border: 1px solid var(--border, #444); border-radius: 5px; cursor: pointer; min-width: 150px; text-align: left; }
+.tt-ms-btn::after { content: " \25BE"; color: var(--text-dim); }
+.tt-ms-panel { display: none; position: absolute; left: 0; top: calc(100% + 3px); z-index: 50; min-width: 250px; max-width: 340px; background: var(--card, #1a1a1a); border: 1px solid var(--border, #444); border-radius: 5px; box-shadow: 0 6px 18px rgba(0,0,0,.35); padding: 6px 0; }
+.tt-ms.open .tt-ms-panel { display: block; }
+.tt-ms-acts { display: flex; gap: 12px; padding: 2px 10px 6px; border-bottom: 1px solid var(--border, #444); font-size: 12px; }
+.tt-ms-acts a { cursor: pointer; text-decoration: underline; color: var(--accent, #4a9fc4); }
+.tt-ms-opts { max-height: 300px; overflow: auto; padding-top: 4px; }
+.tt-ms-opts label { display: flex; align-items: flex-start; gap: 7px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.tt-ms-opts label:hover { background: rgba(127,127,127,.14); }
+.tt-ms-n { color: var(--text-dim); margin-left: auto; padding-left: 8px; }
+html[data-theme="light"] .tt-ms-panel { box-shadow: 0 6px 18px rgba(16,30,54,.15); }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p247r2 -->
+<!-- MIP build p250r1 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p247r2">
+<link rel="stylesheet" href="styles.css?v=p250r1">
 </head>
 <body>
 
@@ -680,6 +680,8 @@
                 <option value="all">All</option>
               </select>
               <select id="tt-f-juris" onchange="ttSetJuris(this.value)" title="Filter by jurisdiction" style="font-size:12px;padding:4px 8px;background:var(--card,#1a1a1a);color:inherit;border:1px solid var(--border,#444);border-radius:5px;"><option value="">All jurisdictions</option></select>
+              <div class="tt-ms" id="tt-ms-kw" title="Filter by matched keyword"></div>
+              <div class="tt-ms" id="tt-ms-mtype" title="Filter by meeting type"></div>
               <input type="date" id="tt-f-from" onchange="ttRender()" title="Meeting date from" style="font-size:12px;padding:3px 6px;background:var(--card,#1a1a1a);color:inherit;border:1px solid var(--border,#444);border-radius:5px;">
               <input type="date" id="tt-f-to" onchange="ttRender()" title="Meeting date to" style="font-size:12px;padding:3px 6px;background:var(--card,#1a1a1a);color:inherit;border:1px solid var(--border,#444);border-radius:5px;">
               <input type="text" id="tt-f-text" oninput="ttSetSearch(this.value)" placeholder="Search snippet / keywords" style="font-size:12px;padding:4px 10px;background:var(--card,#1a1a1a);color:inherit;border:1px solid var(--border,#444);border-radius:5px;min-width:190px;">
@@ -11905,6 +11907,51 @@ var _ttStatus='new', _ttTopic='', _ttJuris='', _ttSearch='', _ttSel={}, _ttAppli
 var _ttGroup=false; try{ _ttGroup=localStorage.getItem('mip_tt_group')==='1'; }catch(e){}   // p233r1 / AGD-258
 var _ttEdit=null;            // null = no form; {} = new topic; {topic_id,…} = editing
 var _ttRun={};               // topic_id -> last dry/apply reply (for the rail's run panel)
+// p250r1 / AGD-289 (Ty, 2026-12-16): Matched + Meeting type filters, dropdowns of checkboxes with All / None.
+// Each stores what is EXCLUDED, so a value that first appears after a reload or a status change shows.
+var _ttMsOff={ kw:{}, mtype:{} }, _ttMsOpts={ kw:[], mtype:[] };
+var _TT_NO_KW='(no keyword)', _TT_NO_MT='(not set)';
+function _ttHitKws(h){ var k=String(h.matched_keywords||'').split(/[|,\n]/).map(function(x){ return x.trim(); }).filter(Boolean); return k.length?k:[_TT_NO_KW]; }
+function _ttHitMtype(h){ return String(h.d_body||h.meeting_type||'').trim()||_TT_NO_MT; }
+function _ttMsLabel(name){
+  var opts=_ttMsOpts[name], off=_ttMsOff[name], on=opts.filter(function(o){ return !off[o.v]; }).length, n=opts.length;
+  return (name==='kw'?'Matched':'Meeting type')+': '+(!n?'none':on===n?'All ('+n+')':on===0?'None':on+' of '+n);
+}
+function _ttFillMs(){
+  // counts within the jurisdiction filter, over the hits the status/topic read returned
+  var base=_ttHits.filter(function(h){ return !_ttJuris || (_normJurisName(h.jurisdiction||'—')||'—')===_ttJuris; });
+  [['kw',_ttHitKws],['mtype',_ttHitMtype]].forEach(function(p){
+    var name=p[0], c={};
+    base.forEach(function(h){ [].concat(p[1](h)).forEach(function(v){ c[v]=(c[v]||0)+1; }); });
+    _ttMsOpts[name]=Object.keys(c).sort(function(a,b){ return c[b]-c[a] || a.localeCompare(b); }).map(function(v){ return { v:v, n:c[v] }; });
+    var el=document.getElementById('tt-ms-'+name); if(!el) return;
+    var open=el.classList.contains('open');
+    el.innerHTML='<button type="button" class="tt-ms-btn" onclick="ttMsToggle(\''+name+'\',event)">'+_diagEsc(_ttMsLabel(name))+'</button>'
+      +'<div class="tt-ms-panel" onclick="event.stopPropagation()"><div class="tt-ms-acts"><a onclick="ttMsAll(\''+name+'\',true)">All</a><a onclick="ttMsAll(\''+name+'\',false)">None</a></div>'
+      +'<div class="tt-ms-opts">'+_ttMsOpts[name].map(function(o){
+        return '<label><input type="checkbox" data-v="'+escAttr(o.v)+'"'+(_ttMsOff[name][o.v]?'':' checked')+' onchange="ttMsPick(\''+name+'\',this)"><span>'+_diagEsc(o.v)+'</span><span class="tt-ms-n">'+o.n+'</span></label>';
+      }).join('')+'</div></div>';
+    if(open) el.classList.add('open');
+  });
+}
+function _ttMsButtons(){ ['kw','mtype'].forEach(function(n){ var b=document.querySelector('#tt-ms-'+n+' .tt-ms-btn'); if(b) b.textContent=_ttMsLabel(n); }); }
+function ttMsToggle(name, ev){
+  if(ev) ev.stopPropagation();
+  var el=document.getElementById('tt-ms-'+name); if(!el) return;
+  var was=el.classList.contains('open'); _ttMsCloseAll(); if(!was) el.classList.add('open');
+}
+function _ttMsCloseAll(){ Array.prototype.forEach.call(document.querySelectorAll('.tt-ms.open'), function(m){ m.classList.remove('open'); }); }
+function ttMsAll(name, on){
+  _ttMsOff[name]={}; if(!on) _ttMsOpts[name].forEach(function(o){ _ttMsOff[name][o.v]=true; });
+  Array.prototype.forEach.call(document.querySelectorAll('#tt-ms-'+name+' .tt-ms-opts input'), function(i){ i.checked=on; });
+  _ttMsButtons(); ttRender();
+}
+function ttMsPick(name, box){
+  var v=box.getAttribute('data-v'); if(box.checked) delete _ttMsOff[name][v]; else _ttMsOff[name][v]=true;
+  _ttMsButtons(); ttRender();
+}
+document.addEventListener('click', _ttMsCloseAll);
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') _ttMsCloseAll(); });
 
 function _ttTopicById(id){ for(var i=0;i<_ttTopics.length;i++){ if(String(_ttTopics[i].topic_id)===String(id)) return _ttTopics[i]; } return null; }
 function _ttNeedToken(){ if(getAuthToken()) return true; _ttMsg('Set the operator token in Settings to edit topics or rule on hits.','err'); alert('Set the operator token in Settings to edit topics or rule on hits.'); return false; }
@@ -11935,7 +11982,7 @@ function ttLoad(force){
     if(!_ttApplied) _ttSel={};
     _ttApplied=true; painted=true;
     if(src==='live') mipMarkFresh('topics');
-    _ttFillTopicFilter(); _ttFillJurisFilter(); ttRender(); ttRenderRail(); _ttBadge();
+    _ttFillTopicFilter(); _ttFillJurisFilter(); _ttFillMs(); ttRender(); ttRenderRail(); _ttBadge();
   }
   if(_ttStatus==='new' && !_ttTopic){
     mipSnapshot('topic_hits.json').then(function(snap){ if(snap && !painted) apply(snap,'snap'); });
@@ -11969,7 +12016,7 @@ function _ttFillJurisFilter(){
 }
 function ttSetStatus(v){ _ttSelChanged(); _ttStatus=v||'new'; _ttSel={}; ttLoad(true); }
 function ttSetTopic(v){ _ttTopic=v||''; _ttSel={}; ttLoad(true); }
-function ttSetJuris(v){ _ttJuris=v||''; ttRender(); }
+function ttSetJuris(v){ _ttJuris=v||''; _ttFillMs(); ttRender(); }
 function ttSetSearch(v){ _ttSearch=String(v||'').toLowerCase().trim(); ttRender(); }
 function ttSetGroup(on){ _ttGroup=!!on; try{ localStorage.setItem('mip_tt_group',_ttGroup?'1':'0'); }catch(e){} ttRender(); }
 
@@ -11977,6 +12024,8 @@ function _ttFiltered(){
   var from=(document.getElementById('tt-f-from')||{}).value||'', to=(document.getElementById('tt-f-to')||{}).value||'';
   return _ttHits.filter(function(h){
     if(_ttJuris && (_normJurisName(h.jurisdiction||'—')||'—')!==_ttJuris) return false;
+    if(!_ttHitKws(h).some(function(k){ return !_ttMsOff.kw[k]; })) return false;   // p250r1: any of its keywords ticked
+    if(_ttMsOff.mtype[_ttHitMtype(h)]) return false;
     var d=String(h.meeting_date||'').slice(0,10);
     if(from && d && d<from) return false;
     if(to && d && d>to) return false;
@@ -12243,6 +12292,7 @@ function ttRun(id, apply){
     if(r&&r.ok&&r.apply){ ttLoad(true); } else { ttRenderRail(); }
   }).catch(function(e){ _ttRun[id]={ open:true, busy:false, from:from, to:to, reply:{ok:false,error:(e&&e.message)||'network error'} }; ttRenderRail(); });
 }
+window.ttMsToggle=ttMsToggle; window.ttMsAll=ttMsAll; window.ttMsPick=ttMsPick;   // p250r1
 window.ttLoad=ttLoad; window.ttRender=ttRender; window.ttSetStatus=ttSetStatus; window.ttSetTopic=ttSetTopic; window.ttSetJuris=ttSetJuris; window.ttSetSearch=ttSetSearch;
 window.ttRule=ttRule; window.ttBulkDismiss=ttBulkDismiss; window.ttBulk=ttBulk; window.ttSetGroup=ttSetGroup; window.ttSelectGroup=ttSelectGroup; window.ttToggleSel=ttToggleSel; window.ttSelectAll=ttSelectAll; window.ttShowOnly=ttShowOnly;
 window.ttNew=ttNew; window.ttEditTopic=ttEditTopic; window.ttCancelEdit=ttCancelEdit; window.ttSave=ttSave; window.ttRunPanel=ttRunPanel; window.ttRunClose=ttRunClose; window.ttRun=ttRun;
