@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p251r1 -->
+<!-- MIP build p251r2 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p251r1">
+<link rel="stylesheet" href="styles.css?v=p251r2">
 </head>
 <body>
 
@@ -1906,8 +1906,8 @@ function renderProfileResearch(el, text, memberName) {
 
   const socialLink = (label, val) => {
     if (!val || val === 'Not found.') return `<span style="color:var(--text-dim);">${esc(label)}: —</span>`;
-    const isUrl = val.startsWith('http');
-    return isUrl ? `<a href="${escUrl(val)}" target="_blank" style="color:var(--accent);">${esc(label)}</a>` : `<span style="color:var(--text);">${esc(label)}: ${esc(val)}</span>`;
+    const ok = currentMuni && selectedMember && Object.values(PROFILE_LINKS[_memKey(currentMuni.id, selectedMember)] || {}).includes(val);   // p251r2: same rule as the buttons
+    return ok ? `<a href="${escUrl(val)}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(label)}</a>` : `<span style="color:var(--text-dim);">${esc(label)}</span>`;
   };
 
   el.innerHTML = `
@@ -2621,6 +2621,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Non-critical: intel + scraped docs render when ready (don't block UI)
   Promise.all([intelPromise, scrapedPromise]).then(() => { buildIntelFeed(); });
+  loadProfileLinks();
   fetchAndMergeMemberProfiles();
   fetchLiveJurisdictionRefs();
   fetchMeetingDates();
@@ -3100,6 +3101,7 @@ async function updateAllProfiles(muniId, btn) {
     if (btn) btn.textContent = 'Updating ' + n + '/' + members.length + '…';
     var prompt = 'Find publicly available profile information for ' + mem.name + ', ' + (mem.role || 'member') + ' of the ' + m.name + ', Indiana ' + members[i].label + '. ' +
       'Search the municipal website, LinkedIn, Facebook, X/Twitter, campaign sites, Ballotpedia, local news and civic organisation pages. ' +
+      'Give a LinkedIn, Facebook, X or campaign address ONLY if that exact address is in your search results and the page is this official; never build one from the name. ' +
       'Return EXACTLY these lines, each on its own line, with "Not found." when unknown:\n' +
       'PHOTO_URL: [direct https URL of an official or public headshot image file, jpg or png, preferably from the municipal website]\n' +
       'PHOTO_SOURCE: [page the photo appears on]\n' +
@@ -3116,8 +3118,9 @@ async function updateAllProfiles(muniId, btn) {
       var photo = get('PHOTO_URL');
       if (photo && /^https:\/\/\S+$/i.test(photo)) { patch.photo_url = photo; var ps = get('PHOTO_SOURCE'); if (/^https?:\/\/\S+$/i.test(ps)) patch.photo_source = ps; photos++; found.push('photo'); }
       [['LINKEDIN', 'linkedin'], ['FACEBOOK', 'facebook'], ['TWITTER', 'twitter'], ['CAMPAIGN_SITE', 'campaign_site']].forEach(function (pair) {
-        var v = get(pair[0]);
-        if (v && (/^https?:\/\/\S+$/i.test(v) || (pair[1] === 'twitter' && /^@?[A-Za-z0-9_]{1,30}$/.test(v)))) { patch[pair[1]] = v; socials++; found.push(pair[1]); }
+        if (confirmedProfileLink(_memKey(muniId, mem), pair[1])) return;   // p251r2: never replace a confirmed address
+        var v = cleanProfileLink(pair[1], get(pair[0]));
+        if (v) { patch[pair[1]] = v; socials++; found.push(pair[1]); }
       });
       var pb = get('PROFESSIONAL_BACKGROUND'); if (pb) { patch.professional_background = pb; found.push('background'); }
       var civ = get('CIVIC_AFFILIATIONS');     if (civ) { patch.civic_affiliations = civ; found.push('affiliations'); }
@@ -3146,6 +3149,7 @@ async function updateAllProfiles(muniId, btn) {
   if (written) invalidateMemberCaches();
   lines.unshift('Profiles searched for ' + n + ' of ' + members.length + ' members — photos ' + photos + ' · social/campaign links ' + socials + ' · saved ' + written + (failed ? ' · failed ' + failed : ''));
   lines.push('Photo URLs are model-sourced; a wrong or dead link shows initials instead, and "remove photo" on the profile clears it from the sheet.');
+  if (socials) lines.push('New link addresses show as gray buttons until someone confirms the page is that official.');
   var rrQueries = _roundRobin(perMember.map(function (x) { return x.queries; }), 8);
   var rrSources = _roundRobin(perMember.map(function (x) { return x.sources; }), 40);
   lines.push(rrSources.length ? MEMBER_SEARCH_CAVEAT : 'No grounding sources came back — the model answered from memory; verify before relying on any of it.');
@@ -4629,10 +4633,10 @@ function renderMemberDetail(mem) {
     <div class="detail-section">
       <div class="detail-section-label">Social Media</div>
       <div style="display:flex;flex-direction:column;gap:5px;margin-top:2px;">
-        ${mem.linkedin ? `<a href="${escUrl(mem.linkedin)}" target="_blank" rel="noopener" class="social-link social-linkedin"><span class="social-icon">in</span> LinkedIn</a>` : `<span class="social-link social-placeholder"><span class="social-icon">in</span> LinkedIn <span class="social-empty">—</span></span>`}
-        ${mem.facebook ? `<a href="${escUrl(mem.facebook)}" target="_blank" rel="noopener" class="social-link social-facebook"><span class="social-icon">f</span> Facebook</a>` : `<span class="social-link social-placeholder"><span class="social-icon">f</span> Facebook <span class="social-empty">—</span></span>`}
-        ${mem.twitter ? `<a href="${escUrl(mem.twitter)}" target="_blank" rel="noopener" class="social-link social-twitter"><span class="social-icon">X</span> Twitter / X</a>` : `<span class="social-link social-placeholder"><span class="social-icon">X</span> Twitter / X <span class="social-empty">—</span></span>`}
-        ${mem.campaign_site ? `<a href="${escUrl(mem.campaign_site)}" target="_blank" rel="noopener" class="social-link social-campaign"><span class="social-icon">&#9670;</span> Campaign Site</a>` : `<span class="social-link social-placeholder"><span class="social-icon">&#9670;</span> Campaign Site <span class="social-empty">—</span></span>`}
+        ${profileLinkHtml(mem, 'linkedin', 'LinkedIn', 'in')}
+        ${profileLinkHtml(mem, 'facebook', 'Facebook', 'f')}
+        ${profileLinkHtml(mem, 'twitter', 'Twitter / X', 'X')}
+        ${profileLinkHtml(mem, 'campaign_site', 'Campaign Site', '&#9670;')}
       </div>
       ${memberProfilesNote()}
     </div>
@@ -7245,6 +7249,43 @@ const DEFAULT_TAG_CATEGORIES = ['news', 'vote', 'election', 'social'];
 function normalizeMemberKey(muniId, body, name) {
   const normalized = name.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
   return muniId + '::' + body.toLowerCase() + '::' + normalized;
+}
+
+// p251r2 / AGD-290 (Ty, 2026-12-16: "If they are unconfirmed, the button should be gray. No other label necessary").
+// The researched addresses are the model's word: most of the April ones were invented. A profile button is a live link
+// only when the address was opened and found to be that official. The list is written by indiana-agenda-tracker
+// tools/profile_links.py and kept out of this public repo (dossier/ is gitignored). A confirmed address wins over the
+// sheet's, so no research run can replace it; an address a run saves later shows gray until it is confirmed.
+let PROFILE_LINKS = {};
+function loadProfileLinks() {
+  return fetch('dossier/profile-links.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(d => { PROFILE_LINKS = (d && d.links) || {}; redrawOpenProfile(); })
+    .catch(e => console.warn('[MRD] confirmed profile links did not load, every button shows gray: ' + e.message));
+}
+function confirmedProfileLink(memberKey, field) {
+  const rec = PROFILE_LINKS[memberKey];
+  return (rec && /^https?:\/\//i.test(rec[field] || '')) ? rec[field] : '';
+}
+function profileLinkHtml(mem, field, label, icon) {
+  const cls = field === 'campaign_site' ? 'campaign' : field;
+  const url = currentMuni ? confirmedProfileLink(_memKey(currentMuni.id, mem), field) : '';
+  const inner = `<span class="social-icon">${icon}</span> ${label}`;
+  if (url) return `<a href="${escUrl(url)}" target="_blank" rel="noopener" class="social-link social-${cls}">${inner}</a>`;
+  if (mem[field]) return `<span class="social-link social-placeholder social-unconfirmed">${inner}</span>`;
+  return `<span class="social-link social-placeholder">${inner} <span class="social-empty">—</span></span>`;
+}
+// What a research run may save in a link field: a full address on the right site, else ''. An X handle becomes its address.
+function cleanProfileLink(field, value) {
+  let v = String(value || '').trim();
+  if (field === 'twitter' && /^@?[A-Za-z0-9_]{1,15}$/.test(v)) v = 'https://x.com/' + v.replace(/^@/, '');
+  let u; try { u = new URL(v); } catch (e) { return ''; }
+  if (!/^https?:$/.test(u.protocol) || /\s/.test(v)) return '';
+  const on = d => u.hostname === d || u.hostname.endsWith('.' + d), hasPath = u.pathname.replace(/\//g, '') !== '';
+  if (field === 'linkedin') return on('linkedin.com') && /^\/in\/[^/]+/.test(u.pathname) ? v : '';
+  if (field === 'facebook') return on('facebook.com') && hasPath && !/\/(posts|photos|videos|groups|events)\//.test(u.pathname) ? v : '';
+  if (field === 'twitter') return (on('x.com') || on('twitter.com')) && hasPath ? v : '';
+  return u.hostname.includes('.') ? v : '';
 }
 
 async function fetchAndMergeMemberProfiles() {
