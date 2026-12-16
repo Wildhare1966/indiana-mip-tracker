@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p250r1 -->
+<!-- MIP build p251r1 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p250r1">
+<link rel="stylesheet" href="styles.css?v=p251r1">
 </head>
 <body>
 
@@ -2307,16 +2307,16 @@ async function refreshMuniDataIfStale() {
         ? data.suppressed : {};
     }
 
-    localStorage.setItem(MUNI_CACHE_KEY, JSON.stringify({
+    const saved = mipCacheSet(MUNI_CACHE_KEY, JSON.stringify({
       municipalities: MUNICIPALITIES,
       hearings: PUBLIC_HEARINGS,
       county_groups: COUNTY_GROUPS,
       cadence: MUNI_CADENCE,
       suppressed: SUPPRESSED_ROWS
     }));
-    localStorage.setItem(MUNI_CACHE_TS_KEY, new Date().toISOString());
+    if (saved) mipCacheSet(MUNI_CACHE_TS_KEY, new Date().toISOString());
     if (data && data.version) {
-      localStorage.setItem(MUNI_CACHE_VER_KEY, String(data.version));
+      mipCacheSet(MUNI_CACHE_VER_KEY, String(data.version));
     }
     return changed;
   } catch(e) {
@@ -2352,13 +2352,33 @@ let MUNI_CADENCE = {}; // populated from ?action=bootstrap; {muniId: {Council|Pl
 // therefore regenerated on every render. See P167_SuppressedProjections.js.
 let SUPPRESSED_ROWS = {};
 
-// P57 W2: SWR. Synchronous read of localStorage so SCRAPED_DOCS is populated
-// before the first renderHearingsContent fires. Returns true if cache hydrated.
-function loadScrapedDocsFromCache() {
+// p251r1 / AGD-290 (Ty, 2026-12-16, "the social media links are not working properly"): the agenda/minutes list
+// grew to 5.1M characters and filled localStorage (about 5.2M for the whole site). Every later write threw a quota
+// error: the profile list was thrown away after it had been fetched (so no profile showed a link), the jurisdiction
+// cache never saved, and saving notes or the operator token would have failed too. The list lives in IndexedDB now.
+function mipIdb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('mrd-cache', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('kv', mode), rq = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => { db.close(); resolve(rq.result); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
+// A cache write must never cost the data it was caching: false when the browser refuses it, never a throw.
+function mipCacheSet(key, value) {
+  try { localStorage.setItem(key, value); return true; }
+  catch (e) { console.warn('[MRD] cache write refused for ' + key + ': ' + e.message); return false; }
+}
+
+// P57 W2: SWR. Hydrates SCRAPED_DOCS from the cache before the network. Returns true if cache hydrated.
+async function loadScrapedDocsFromCache() {
   try {
-    const cached = localStorage.getItem(SCRAPED_CACHE_KEY);
-    if (!cached) return false;
-    const data = JSON.parse(cached);
+    const data = await mipIdb('readonly', st => st.get(SCRAPED_CACHE_KEY));
     if (Array.isArray(data) && data.length) {
       SCRAPED_DOCS = data;
       console.log('[MIP] Scraped documents: ' + data.length + ' items (from cache)');
@@ -2376,7 +2396,9 @@ async function fetchScrapedDocuments() {
   // populated before the first paint when a cache exists. Without this, the
   // first per-juris view shows zero agendas/minutes until the network round-
   // trip completes (the 5-10s lag users reported).
-  const hadCache = loadScrapedDocsFromCache();
+  try { localStorage.removeItem(SCRAPED_CACHE_KEY); } catch (e) {}   // p251r1: the old copy that filled localStorage
+  const hadCache = await loadScrapedDocsFromCache();
+  if (hadCache) rerenderHearingsIfActive();
   const cachedTs = localStorage.getItem(SCRAPED_CACHE_TS_KEY);
   const cachedVer = localStorage.getItem(SCRAPED_CACHE_VER_KEY);
 
@@ -2416,7 +2438,7 @@ async function fetchScrapedDocuments() {
       SCRAPED_DOCS = data;
       console.log('[MIP] Scraped documents: ' + data.length + ' items loaded');
       try {
-        localStorage.setItem(SCRAPED_CACHE_KEY, JSON.stringify(data));
+        await mipIdb('readwrite', st => st.put(data, SCRAPED_CACHE_KEY));
         localStorage.setItem(SCRAPED_CACHE_TS_KEY, new Date().toISOString());
         // Reuse the muni data_version as the cache key. Both payloads change
         // together when the sheet updates, so a single version stamp is
@@ -2424,7 +2446,6 @@ async function fetchScrapedDocuments() {
         const ver = localStorage.getItem(MUNI_CACHE_VER_KEY);
         if (ver) localStorage.setItem(SCRAPED_CACHE_VER_KEY, ver);
       } catch(e) {
-        // localStorage quota (~5MB) can be hit when SCRAPED_DOCS grows large.
         // Silent fallback — in-memory copy still works; just no cache benefit.
         console.warn('[MIP] Scraped docs cache write failed:', e.message);
       }
@@ -2572,7 +2593,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderCore();
       if (typeof currentMuni !== 'undefined' && currentMuni) {
         const m = MUNICIPALITIES.find(x => x.id === currentMuni.id);
-        if (m && typeof renderMuniPanel === 'function') { currentMuni = m; renderMuniPanel(); }
+        if (m && typeof renderMuniPanel === 'function') { currentMuni = m; renderMuniPanel(); redrawOpenProfile(); }
       }
     });
   } else {
@@ -7253,8 +7274,7 @@ async function fetchAndMergeMemberProfiles() {
     const resp = await fetch(url + '&action=member_profiles', { signal: AbortSignal.timeout(30000) });
     const data = await resp.json();
     if (!Array.isArray(data)) throw new Error((data && (data.error || data.message)) || 'unexpected reply');
-    localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(data));
-    localStorage.setItem(PROFILE_CACHE_TS_KEY, new Date().toISOString());
+    if (mipCacheSet(PROFILE_CACHE_KEY, JSON.stringify(data))) mipCacheSet(PROFILE_CACHE_TS_KEY, new Date().toISOString());
     MEMBER_PROFILES_STATUS = { ok: true, source: 'live', at: new Date().toISOString(), rows: data.length };
     mergeMemberProfiles(data);
   } catch(e) {
@@ -7308,11 +7328,16 @@ function mergeMemberProfiles(profiles) {
   });
   // p246r4: the profiles land seconds after first paint, so a profile opened before then was drawn without
   // socials / background and never redrawn. Redraw the open one, on the current roster's object.
-  if (typeof selectedMember !== 'undefined' && selectedMember && typeof currentMuni !== 'undefined' && currentMuni) {
-    const m = MUNICIPALITIES.find(x => x.id === currentMuni.id);
-    const fresh = m && [...(m.council || []), ...(m.pc || [])].find(x => x.name === selectedMember.name && x.body === selectedMember.body);
-    if (fresh) { selectedMember = fresh; renderMemberDetail(fresh); }
-  }
+  redrawOpenProfile();
+}
+
+// p251r1: redraw the open profile on the current roster's object. Also called by the background jurisdiction refresh,
+// whose renderMuniPanel() used to close an open profile seconds after it was opened (links gone under the pointer).
+function redrawOpenProfile() {
+  if (typeof selectedMember === 'undefined' || !selectedMember || typeof currentMuni === 'undefined' || !currentMuni) return;
+  const m = MUNICIPALITIES.find(x => x.id === currentMuni.id);
+  const fresh = m && [...(m.council || []), ...(m.pc || [])].find(x => x.name === selectedMember.name && x.body === selectedMember.body);
+  if (fresh) { selectedMember = fresh; renderMemberDetail(fresh); }
 }
 
 function applyProfileFields_(mem, p) {
@@ -7345,7 +7370,7 @@ async function refreshMemberProfiles() {
   if (statusEl) statusEl.textContent = 'Fetching...';
   try {
     await fetchAndMergeMemberProfiles();
-    const profiles = JSON.parse(localStorage.getItem(PROFILE_CACHE_KEY) || 'null');
+    const profiles = (MEMBER_PROFILES_STATUS && MEMBER_PROFILES_STATUS.source === 'live') ? LAST_MEMBER_PROFILES : null;
     updateProfileStats(profiles);
     if (statusEl) statusEl.textContent = profiles ? 'Done — ' + profiles.length + ' profiles loaded.' : 'No data returned.';
   } catch(e) {
