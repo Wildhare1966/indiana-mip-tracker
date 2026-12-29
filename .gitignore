@@ -22,3 +22,8 @@ serve-mrd.log
 # AGD-266 (p246r1): the municipal dossier JSON is INTERNAL ONLY. Written by
 # indiana-agenda-tracker/tools/p266_dossier.py site; served by the local MRD server only. Never commit it.
 dossier/
+
+# Zonda exports: licensed market data, never in this public repo (Ty 2026-12-29)
+mrd-ad682070b7/Data/
+Project*.csv
+ExistingTransactions.csv
