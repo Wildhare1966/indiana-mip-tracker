@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- MIP build p256r1 -->
+<!-- MIP build p257r1 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com https://raw.githubusercontent.com; img-src 'self' data: https:; frame-src 'self' https://docs.google.com https://docs.googleusercontent.com https://drive.google.com;">
 <title>Municipal Resource Dashboard</title>
 <!-- P31 R5: cache-bust stylesheet via build-version querystring. Bump on each deploy. -->
-<link rel="stylesheet" href="styles.css?v=p256r1">
+<link rel="stylesheet" href="styles.css?v=p257r1">
 </head>
 <body>
 
@@ -1808,139 +1808,6 @@ async function updateMemberVoteHistory(memberId, memberName, muniName, muniId, b
   if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Update Vote History'; }
 }
 
-async function updateAllMemberVotes(muniId, muniName, btnEl) {
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Researching All…'; }
-  const muni = MUNICIPALITIES.find(m => m.id === muniId);
-  const allMembers = [...(muni && muni.council ? muni.council : []), ...(muni && muni.pc ? muni.pc : [])];
-  if (!muni || allMembers.length === 0) { if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Update All Profiles'; } return; }
-  for (const mem of allMembers) {
-    const memId = mem.id || (mem.name || '').replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
-    const cEl = document.getElementById('profile-research-' + memId);
-    await researchMemberProfile(memId, mem.name, muniId, muniName, cEl, null);
-    await new Promise(r => setTimeout(r, 800));
-  }
-  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Update All Profiles'; }
-}
-
-async function researchMemberProfile(memId, memberName, muniId, muniName, containerEl, btnEl) {
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Researching…'; }
-
-  const sources = loadSettings().sources;
-  const sourceList = sources.map(s => `- ${s.name}${s.url ? ' ('+s.url+')' : ''}`).join('\n');
-  const ytHearings = (PUBLIC_HEARINGS[muniId] || []).filter(h => h.youtube_url).slice(0, 2);
-
-  if (containerEl) containerEl.innerHTML = '<div style="color:var(--accent);font-size:11px;">Researching profile… (30–90 sec)</div>';
-
-  try {
-    const parts = [];
-    ytHearings.forEach(h => parts.push({ fileData: { fileUri: h.youtube_url } }));
-
-    const prompt = `You are researching ${memberName}, a public official serving as a member of the ${muniName}, Indiana municipal government (plan commission and/or city/town council).
-
-Using your training data and any information from the provided meeting videos, compile a comprehensive profile. Reference these sources where applicable:
-${sourceList}
-
-Provide information in EXACTLY this format:
-
-PROFESSIONAL_BACKGROUND: [Current employer, profession, or business. If unknown write "Not found."]
-
-EMPLOYMENT_HISTORY:
-- [Job title, employer, years if known]
-- [additional entries or "Not found."]
-
-POLITICAL_CIVIC_HISTORY:
-- [Previous offices, board memberships, civic organizations, campaign history]
-- [additional entries or "Not found."]
-
-SOCIAL_LINKEDIN: [LinkedIn URL or "Not found."]
-SOCIAL_FACEBOOK: [Facebook URL or "Not found."]
-SOCIAL_TWITTER: [Twitter/X URL or handle or "Not found."]
-SOCIAL_CAMPAIGN: [Campaign website URL or "Not found."]
-
-VOTE_HISTORY:
-- [DATE: YYYY-MM-DD | TOPIC: topic name | ACTION: yes/no/abstain/comment | DETAIL: brief description]
-- [additional entries or "Not found in available records."]
-
-NOTES: [Any other relevant background, controversies, notable positions, or context. Or "None."]`;
-
-    parts.push({ text: prompt });
-
-    const result = await callGeminiProxy({ parts, model: 'gemini-2.5-flash', temperature: 0.3, maxTokens: 1500 });
-
-    // Store in localStorage
-    localStorage.setItem(`profile_${muniId}_${memId}`, JSON.stringify({
-      text: result, timestamp: new Date().toLocaleDateString(), sources: ytHearings.map(h=>h.date)
-    }));
-
-    // Render results
-    if (containerEl) renderProfileResearch(containerEl, result, memberName);
-
-  } catch(e) {
-    if (containerEl) containerEl.innerHTML = `<div style="color:#e05252;font-size:11px;">Error: ${esc(e.message)}</div>`;
-  }
-  if (btnEl) { btnEl.disabled = false; btnEl.textContent = 'Update Profile'; }
-}
-
-function renderProfileResearch(el, text, memberName) {
-  // Parse structured output
-  const get = (key) => {
-    const m = text.match(new RegExp(key + ':\\s*([^\\n]+(?:\\n(?!\\w+:)[^\\n]*)*)'));
-    return m ? m[1].trim() : null;
-  };
-  const getList = (key) => {
-    const m = text.match(new RegExp(key + ':\\s*\\n((?:- [^\\n]+\\n?)+)'));
-    if (!m) return null;
-    return m[1].split('\n').filter(l=>l.trim().startsWith('-')).map(l=>l.replace(/^- /,'').trim());
-  };
-
-  const profBg   = get('PROFESSIONAL_BACKGROUND') || 'Not found.';
-  const empHist  = getList('EMPLOYMENT_HISTORY')   || ['Not found.'];
-  const polHist  = getList('POLITICAL_CIVIC_HISTORY') || ['Not found.'];
-  const linkedin = get('SOCIAL_LINKEDIN');
-  const facebook = get('SOCIAL_FACEBOOK');
-  const twitter  = get('SOCIAL_TWITTER');
-  const campaign = get('SOCIAL_CAMPAIGN');
-  const votes    = getList('VOTE_HISTORY')         || ['Not found in available records.'];
-  const notes    = get('NOTES') || '';
-  const ts       = new Date().toLocaleDateString();
-
-  const socialLink = (label, val) => {
-    if (!val || val === 'Not found.') return `<span style="color:var(--text-dim);">${esc(label)}: —</span>`;
-    const ok = currentMuni && selectedMember && Object.values(PROFILE_LINKS[_memKey(currentMuni.id, selectedMember)] || {}).includes(val);   // p251r2: same rule as the buttons
-    return ok ? `<a href="${escUrl(val)}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(label)}</a>` : `<span style="color:var(--text-dim);">${esc(label)}</span>`;
-  };
-
-  el.innerHTML = `
-    <div style="font-size:9px;color:var(--text-dim);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">AI Research · ${esc(ts)}</div>
-    <div style="margin-bottom:8px;">
-      <div class="detail-section-label">Professional Background</div>
-      <div style="font-size:11px;color:var(--text);line-height:1.5;">${esc(profBg)}</div>
-    </div>
-    <div style="margin-bottom:8px;">
-      <div class="detail-section-label">Employment History</div>
-      ${empHist.map(e=>`<div style="font-size:11px;color:var(--text);padding:2px 0;border-left:2px solid var(--border);padding-left:8px;margin-bottom:3px;">${esc(e)}</div>`).join('')}
-    </div>
-    <div style="margin-bottom:8px;">
-      <div class="detail-section-label">Political / Civic History</div>
-      ${polHist.map(e=>`<div style="font-size:11px;color:var(--text);padding:2px 0;border-left:2px solid var(--border);padding-left:8px;margin-bottom:3px;">${esc(e)}</div>`).join('')}
-    </div>
-    <div style="margin-bottom:8px;">
-      <div class="detail-section-label">Social Media</div>
-      <div style="display:flex;flex-direction:column;gap:3px;font-size:11px;">
-        ${socialLink('LinkedIn', linkedin)}
-        ${socialLink('Facebook', facebook)}
-        ${socialLink('Twitter/X', twitter)}
-        ${socialLink('Campaign', campaign)}
-      </div>
-    </div>
-    <div style="margin-bottom:8px;">
-      <div class="detail-section-label">Vote / Position History</div>
-      ${votes.map(v=>`<div style="font-size:11px;color:var(--text);padding:2px 0;border-left:2px solid var(--border-gold,#e8a020);padding-left:8px;margin-bottom:3px;">${esc(v)}</div>`).join('')}
-    </div>
-    ${notes && notes !== 'None.' ? `<div><div class="detail-section-label">Notes</div><div style="font-size:11px;color:var(--text-dim);line-height:1.5;">${esc(notes)}</div></div>` : ''}
-  `;
-}
-
 // ── GEMINI CHAT COMPONENT ──────────────────────────────────────────────────────
 const chatHistories = {}; // keyed by chatId
 
@@ -2795,7 +2662,7 @@ function openApp(url) {
   window.open(url, '_blank', 'noopener');
 }
 // ═══════════════════════════════════════════════════════════════════════════
-// p222r2 (Ty, 2026-10-21): PROFILES — Update Members / Update Profiles, wired to
+// p222r2 (Ty, 2026-10-21): PROFILES — Update Members / Update Profile, wired to
 // the backend (@589, indiana-agenda-tracker AGD-234). gemini_proxy forwards
 // tools:[{googleSearch:{}}] and answers with `grounding` {web_search_queries,
 // sources[{uri,title}], supports}; upsert_member (GET, token on the query string
@@ -2886,19 +2753,6 @@ function appendMuniUpdateLog(muniId, title, lines, grounding) {
 function _dedupeSources(list) {
   var seen = {}, out = [];
   (list || []).forEach(function (s) { if (s && s.uri && !seen[s.uri]) { seen[s.uri] = 1; out.push({ uri: s.uri, title: s.title || '' }); } });
-  return out;
-}
-// p222r3: one item from each member's list in turn, so a 14-member run's log shows eight members'
-// queries and a spread of their sources — not the first member's eight (Ty's Lebanon run, 2026-10-21).
-function _roundRobin(lists, max) {
-  var out = [], i = 0, more = true;
-  while (more && out.length < max) {
-    more = false;
-    for (var j = 0; j < lists.length && out.length < max; j++) {
-      if (lists[j] && lists[j].length > i) { out.push(lists[j][i]); more = true; }
-    }
-    i++;
-  }
   return out;
 }
 // p222r4: the model's SOURCE cell may hold several comma-separated URLs, one of them a Google
@@ -3086,76 +2940,209 @@ async function memberStatusAction(muniId, body, name, status, btn) {
   renderMuniPanel(); renderMemberDetail(null);
 }
 
-// ── Update Profiles: photo, socials, background, affiliations for every member, written per member ──
-async function updateAllProfiles(muniId, btn) {
-  var m = MUNICIPALITIES.find(function (x) { return x.id === muniId; });
-  if (!m) return;
-  var members = [].concat(
-    (m.council || []).map(function (x) { return { mem: x, label: 'city/town council' }; }),
-    (m.pc || []).map(function (x) { return { mem: x, label: 'plan commission' }; }));
-  if (!members.length) return;
-  if (btn) btn.disabled = true;
-  var lines = [], n = 0, photos = 0, socials = 0, failed = 0, written = 0, perMember = [];
-  for (var i = 0; i < members.length; i++) {
-    var mem = members[i].mem; n++;
-    if (btn) btn.textContent = 'Updating ' + n + '/' + members.length + '…';
-    var prompt = 'Find publicly available profile information for ' + mem.name + ', ' + (mem.role || 'member') + ' of the ' + m.name + ', Indiana ' + members[i].label + '. ' +
-      'Search the municipal website, LinkedIn, Facebook, X/Twitter, campaign sites, Ballotpedia, local news and civic organisation pages. ' +
-      'Give a LinkedIn, Facebook, X or campaign address ONLY if that exact address is in your search results and the page is this official; never build one from the name. ' +
-      'Return EXACTLY these lines, each on its own line, with "Not found." when unknown:\n' +
-      'PHOTO_URL: [direct https URL of an official or public headshot image file, jpg or png, preferably from the municipal website]\n' +
-      'PHOTO_SOURCE: [page the photo appears on]\n' +
-      'LINKEDIN: [URL]\nFACEBOOK: [URL]\nTWITTER: [URL or handle]\nCAMPAIGN_SITE: [URL]\n' +
-      'PROFESSIONAL_BACKGROUND: [one sentence]\n' +
-      'CIVIC_AFFILIATIONS: [semicolon-separated boards, civic organisations, party roles, nonprofits]\n' +
-      'OTHER: [one other relevant public fact, or Not found.]';
-    try {
-      var text = await callGeminiProxy({ prompt: prompt, maxTokens: 1024, temperature: 0.1, tools: [{ googleSearch: {} }] });
-      var g = callGeminiProxy.lastGrounding;
-      if (g) perMember.push({ queries: g.web_search_queries || [], sources: g.sources || [] });
-      var get = function (k) { var mm = text.match(new RegExp('^\\s*\\**' + k + '\\**:\\s*(.+)$', 'mi')); var v = mm ? mm[1].trim().replace(/^\[|\]$/g, '') : ''; return (!v || /^not found/i.test(v)) ? '' : v; };
-      var patch = {}, found = [];
-      var photo = get('PHOTO_URL');
-      if (photo && /^https:\/\/\S+$/i.test(photo)) { patch.photo_url = photo; var ps = get('PHOTO_SOURCE'); if (/^https?:\/\/\S+$/i.test(ps)) patch.photo_source = ps; photos++; found.push('photo'); }
-      [['LINKEDIN', 'linkedin'], ['FACEBOOK', 'facebook'], ['TWITTER', 'twitter'], ['CAMPAIGN_SITE', 'campaign_site']].forEach(function (pair) {
-        if (confirmedProfileLink(_memKey(muniId, mem), pair[1])) return;   // p251r2: never replace a confirmed address
-        var v = cleanProfileLink(pair[1], get(pair[0]));
-        if (v) { patch[pair[1]] = v; socials++; found.push(pair[1]); }
-      });
-      var pb = get('PROFESSIONAL_BACKGROUND'); if (pb) { patch.professional_background = pb; found.push('background'); }
-      var civ = get('CIVIC_AFFILIATIONS');     if (civ) { patch.civic_affiliations = civ; found.push('affiliations'); }
-      var oth = get('OTHER');                  if (oth) { patch.other_public = oth; found.push('other'); }
-      if (!found.length) { lines.push(mem.name + ': nothing new'); }
-      else {
-        try {
-          await mipMemberWrite('set_member_profile', Object.assign({ member_key: _memKey(muniId, mem) }, patch));
-          written++;
-          Object.keys(patch).forEach(function (k) { mem[k === 'civic_affiliations' ? 'notes' : k] = patch[k]; });
-          mem._profile_updated = new Date().toISOString();
-          lines.push(mem.name + ': ' + found.join(', ') + ' — saved');
-        } catch (we) {
-          failed++;
-          lines.push(mem.name + ': found ' + found.join(', ') + ' — ⚠ not saved: ' + String(we && we.message || we));
-          if (/Unauthorized|403|Web App URL/.test(String(we && we.message))) { lines.push('Stopped — the backend needs the operator token (Settings → Operator Access).'); break; }
-        }
-      }
-    } catch (e) {
-      failed++;
-      lines.push(mem.name + ': search failed — ' + String(e && e.message || e));
-      if (/Unauthorized|403/.test(String(e && e.message))) { lines.push('Stopped — the backend needs the operator token (Settings → Operator Access).'); break; }
+// ── Update Profile: one member per click, on that member's own profile (p257r1, MIP-19, Ty's ruling 2026-10-22) ──
+// The model reports; this page decides what may be shown; the operator's Accept is the only write.
+// Tier A = the public record (official photo, employer, board seats, offices held, INBiz roles, campaign committee,
+// disclosures). Tier B = pages the official publishes or belongs to (LinkedIn, Facebook, X, campaign site, civic
+// organizations). Tier C (family, religion, home address, contact details, characterizations) is never asked for and
+// is dropped unseen if it comes back. A result needs a real source page; `gov` fields need an official one.
+// `to` is the sheet field: text results are added to it with their source and evidence date, because the sheet has
+// no per-field source column; a link's evidence is the link; a photo's is photo_source.
+var PROFILE_FIELDS = {
+  PHOTO:              { tier: 'A', label: 'Official photo',              to: 'photo_url', gov: true, ask: 'direct https address of the official headshot image file; SOURCE is the official page it appears on' },
+  EMPLOYER:           { tier: 'A', label: 'Employer',                    to: 'professional_background', replaces: true, ask: 'current employer and job title' },
+  BOARD_SEAT:         { tier: 'A', label: 'Board seat',                  to: 'civic_affiliations', ask: 'one other public board, commission or committee seat held, with years if stated' },
+  PAST_OFFICE:        { tier: 'A', label: 'Office held',                 to: 'civic_affiliations', ask: 'one past elected or appointed public office, with years if stated' },
+  INBIZ_ROLE:         { tier: 'A', label: 'INBiz governing person',      to: 'other_public', gov: true, ask: 'one business entity and the role this person holds in it, from the Indiana Secretary of State INBiz record' },
+  CAMPAIGN_COMMITTEE: { tier: 'A', label: 'Campaign committee',          to: 'other_public', gov: true, ask: 'name of the registered candidate committee, from a county or state election office record' },
+  DISCLOSURE:         { tier: 'A', label: 'Disclosure (CAN-12 / 236)',   to: 'other_public', gov: true, ask: 'one filed CAN-12 Statement of Economic Interests or State Form 236 conflict-of-interest disclosure: the form, the year and the business matter disclosed' },
+  LINKEDIN:           { tier: 'B', label: 'LinkedIn',                    to: 'linkedin',      link: true, ask: 'profile address' },
+  FACEBOOK:           { tier: 'B', label: 'Facebook',                    to: 'facebook',      link: true, ask: 'public official or campaign page address' },
+  TWITTER:            { tier: 'B', label: 'X / Twitter',                 to: 'twitter',       link: true, ask: 'profile address' },
+  CAMPAIGN_SITE:      { tier: 'B', label: 'Campaign site',               to: 'campaign_site', link: true, ask: 'website address' },
+  CIVIC_ORG:          { tier: 'B', label: 'Civic organization',          to: 'civic_affiliations', ask: 'one civic, professional or nonprofit organization and the role held' }
+};
+var PROFILE_REVIEW_KEY = 'mip_profile_review_v1';
+var PROFILE_TEXT_MAX = 2000;            // the backend cuts a longer cell without saying so (P224_TEXT_MAX)
+var _profileReviewBusy = {};            // member_key -> 'search' | 'save'
+
+// Tier C. Errs toward dropping: a lost fact costs a look at the page, a kept one is a private fact in the sheet.
+var PROFILE_TIER_C = [
+  /\b(wife|husband|spouse|married|marriage|divorced?|widow(er)?|engaged to|fianc[eé]e?|children|kids|grand(children|kids|father|mother|parents?|son|daughter)|(his|her|their|a|two|three|four|five|\d) (son|daughter|child|sibling|brother|sister)s?|(son|daughter|father|mother|parent|brother|sister|sibling)s? (of|to)|family)\b/i,
+  /\b(church|parish|parishioner|congregation|catholic|christian|protestant|baptist|methodist|lutheran|presbyterian|jewish|synagogue|muslim|mosque|mormon|latter-day|hindu|sikh|atheist|religio\w*|faith|ministry|pastor|deacon|bible)\b/i,
+  /\b(lives|living|resides?|residing|residence|home address|homeowner)\b/i,
+  /\b\d{1,6}\s+(?:[NSEW]\.?\s+)?(?:[\w.']+\s+){1,4}(street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|circle|cir|boulevard|blvd|way|place|pl|terrace|trail|trl|parkway|pkwy)\b/i,
+  /(\(\d{3}\)\s*|\b\d{3}[-.\s])\d{3}[-.\s]\d{4}\b|[\w.+-]+@[\w-]+\.\w+/,
+  /\b(age[d]? \d+|\d+[- ]years?[- ]old|born (in|on)|ethnicity|race|sexual|gay|lesbian|health|illness|cancer|disab\w+)\b/i,
+  /\b(controversial|outspoken|respected|beloved|popular|notorious|corrupt\w*|passionate|dedicated|well[- ]known|known for|reputation|considered|conservative|liberal|progressive|moderate|pro-growth|anti-growth|pro-development|anti-development)\b/i
+];
+function _profileTierC(text) { return PROFILE_TIER_C.some(function (re) { return re.test(String(text || '')); }); }
+
+function _profileReviews() { var v = _loadJson(PROFILE_REVIEW_KEY, {}); return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
+var _profileReviewMem = null;           // the working copy: a full browser store must not lose a paid result
+function _getProfileReview(key) { if (!_profileReviewMem) _profileReviewMem = _profileReviews(); return _profileReviewMem[key] || null; }
+function _setProfileReview(key, rec) {
+  if (!_profileReviewMem) _profileReviewMem = _profileReviews();
+  if (rec) _profileReviewMem[key] = rec; else delete _profileReviewMem[key];
+  _saveJson(PROFILE_REVIEW_KEY, _profileReviewMem);
+}
+function _profileFingerprint(field, value) { return field + '|' + String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function _profileRecord(key) { return (PROFILE_BY_KEY && PROFILE_BY_KEY.get(key)) || {}; }
+
+function buildProfilePrompt(m, mem) {
+  var hosts = _officialHosts(m);
+  return 'Today is ' + _today() + '. Search the public record for ' + mem.name + ', ' + (mem.role || 'member') + ' of the ' + m.name + ', Indiana (' + m.county + ' County) ' + (mem.body === 'PC' ? 'plan commission' : 'city or town council') + '. ' +
+    'Report only facts printed on a page you found in this search and that is about this same person; if the page could be someone else with the same name, leave it out. Never answer from memory, and never build a web address from the name.\n\n' +
+    'Look first at the official site' + (hosts.length ? ' (' + hosts.join(', ') + ')' : '') + ', then other government sites (county election board, Indiana Election Division, INBiz, Gateway), then the pages the official publishes.\n\n' +
+    'Return ONLY lines in this exact format, one fact per line, nothing for a field you cannot source:\n' +
+    'FIELD | VALUE | EVIDENCE_DATE | SOURCE\n' +
+    'FIELD is one of:\n' + Object.keys(PROFILE_FIELDS).map(function (k) { return k + ': ' + PROFILE_FIELDS[k].ask; }).join('\n') + '\n' +
+    'VALUE: the fact in plain words, no more than 25 words. EVIDENCE_DATE: the date printed on the page or document, YYYY-MM-DD, or blank when it shows none. SOURCE: the one page address the fact is printed on.\n\n' +
+    'Do not collect or mention: family members, marital status, religion or a place of worship, home address or neighborhood, phone or email, age, health, or any description of character, reputation, views or voting. No commentary, no header line.';
+}
+
+// Pure: the reply → {items, dropped}. Everything the operator sees has passed here.
+function gradeProfileReply(text, hosts, grounding, opts) {
+  opts = opts || {};
+  var out = { items: [], dropped: { noSource: 0, notOfficial: 0, tierC: 0, badLink: 0, already: 0, unknown: 0 } }, seen = {};
+  var searched = ((grounding && grounding.sources) || []).map(function (s) { return (String(s.title || '') + ' ' + (_isSearchRedirect(s.uri) ? '' : String(s.uri || ''))).toLowerCase(); }).join(' ');
+  String(text || '').split('\n').forEach(function (line) {
+    var l = line.trim().replace(/^[-*•\s]+/, '').replace(/^\||\|$/g, '');
+    if (l.indexOf('|') === -1 || /^FIELD\s*\|/i.test(l) || /^[\s|:-]+$/.test(l)) return;
+    var p = l.split('|').map(function (s) { return s.trim(); });
+    var field = p[0].toUpperCase().replace(/[^A-Z_]/g, ''), def = PROFILE_FIELDS.hasOwnProperty(field) ? PROFILE_FIELDS[field] : null;
+    if (!def || p.length < 4) { out.dropped.unknown++; return; }
+    var value = p[1], source = _firstSourceUrl(p.slice(3).join(' '));
+    if (!value || /^(not found|none|unknown|n\/a)\b/i.test(value)) return;
+    if (!def.link && field !== 'PHOTO' && _profileTierC(value)) { out.dropped.tierC++; return; }
+    if (def.link) {
+      value = cleanProfileLink(def.to, value);
+      if (!value) { out.dropped.badLink++; return; }
+      if (!source || _isSearchRedirect(source)) source = value;
     }
-    await new Promise(function (r) { setTimeout(r, 600); });
+    if (field === 'PHOTO' && !/^https:\/\/[^\s"'<>]+$/i.test(value)) { out.dropped.badLink++; return; }
+    var tier = _sourceTier(source, hosts);
+    if (tier > 4) { out.dropped.noSource++; return; }
+    if (def.gov && tier > 2) { out.dropped.notOfficial++; return; }
+    var fp = _profileFingerprint(field, value);
+    if (seen[fp]) return;
+    seen[fp] = 1;
+    if ((opts.rejected || []).indexOf(fp) !== -1 || (opts.isSaved && opts.isSaved(def, value))) { out.dropped.already++; return; }
+    var host = _srcLabel(source).toLowerCase();
+    out.items.push({ field: field, value: value, source: source, evidence: (p[2].match(/\d{4}-\d{2}-\d{2}/) || [''])[0],
+                     official: tier <= 2, inSearch: searched.indexOf(host) !== -1 });
+  });
+  return out;
+}
+
+async function updateMemberProfile(muniId, key) {
+  var m = MUNICIPALITIES.find(function (x) { return x.id === muniId; });
+  var mem = m && [].concat(m.council || [], m.pc || []).find(function (x) { return _memKey(muniId, x) === key; });
+  if (!mem || _profileReviewBusy[key]) return;
+  var prev = _getProfileReview(key) || {};
+  if ((prev.items || []).length && !confirm(prev.items.length + ' result(s) for ' + mem.name + ' are still waiting for Accept or Reject. Search again and replace them?')) return;
+  _profileReviewBusy[key] = 'search'; redrawOpenProfile();
+  var rec = { ts: new Date().toISOString(), items: [], rejected: prev.rejected || [], note: '' };
+  try {
+    var text = await callGeminiProxy({ prompt: buildProfilePrompt(m, mem), maxTokens: 4096, temperature: 0.1, tools: [{ googleSearch: {} }] });
+    var g = callGeminiProxy.lastGrounding;
+    if (!g || !(g.sources || []).length) {
+      rec.note = 'The reply carried no search results, so it came from memory. Nothing was kept.';
+    } else {
+      var saved = _profileRecord(key);
+      var graded = gradeProfileReply(text, _officialHosts(m), g, { rejected: rec.rejected, isSaved: function (def, value) {
+        if (def.link && confirmedProfileLink(key, def.to)) return true;   // p251r2: never replace a confirmed address
+        return String(saved[def.to] || '').toLowerCase().indexOf(value.toLowerCase()) !== -1;
+      } });
+      rec.items = graded.items;
+      var d = graded.dropped, why = [];
+      if (d.noSource)    why.push(d.noSource + ' without a source page');
+      if (d.notOfficial) why.push(d.notOfficial + ' that need an official source');
+      if (d.badLink)     why.push(d.badLink + ' with an unusable address');
+      if (d.tierC)       why.push(d.tierC + ' private (not kept)');
+      if (d.already)     why.push(d.already + ' already saved or rejected');
+      if (d.unknown)     why.push(d.unknown + ' unreadable');
+      rec.note = (rec.items.length ? rec.items.length + ' to review.' : 'Nothing new to review.') + (why.length ? ' Left out: ' + why.join(', ') + '.' : '');
+    }
+    _setProfileReview(key, rec);
+  } catch (e) {
+    prev.error = String(e && e.message || e) + (/Unauthorized|403/.test(String(e && e.message)) ? ' — the backend needs the operator token (Settings → Operator Access).' : '');
+    _setProfileReview(key, prev);
   }
-  if (written) invalidateMemberCaches();
-  lines.unshift('Profiles searched for ' + n + ' of ' + members.length + ' members — photos ' + photos + ' · social/campaign links ' + socials + ' · saved ' + written + (failed ? ' · failed ' + failed : ''));
-  lines.push('Photo URLs are model-sourced; a wrong or dead link shows initials instead, and "remove photo" on the profile clears it from the sheet.');
-  if (socials) lines.push('New link addresses show as gray buttons until someone confirms the page is that official.');
-  var rrQueries = _roundRobin(perMember.map(function (x) { return x.queries; }), 8);
-  var rrSources = _roundRobin(perMember.map(function (x) { return x.sources; }), 40);
-  lines.push(rrSources.length ? MEMBER_SEARCH_CAVEAT : 'No grounding sources came back — the model answered from memory; verify before relying on any of it.');
-  appendMuniUpdateLog(muniId, 'Update Profiles', lines, { web_search_queries: rrQueries, sources: rrSources });
-  if (btn) { btn.disabled = false; btn.textContent = 'Update Profiles'; }
-  renderMuniPanel(); renderMemberDetail(selectedMember);
+  delete _profileReviewBusy[key];
+  redrawOpenProfile();
+}
+
+// Pure: what one accepted result writes. {patch} or {error}. `saved` is the member's current profile record.
+function profileAcceptPatch(item, saved) {
+  var def = PROFILE_FIELDS[item.field], patch = {};
+  if (item.field === 'PHOTO') return { patch: { photo_url: item.value, photo_source: item.source } };
+  if (def.link) { patch[def.to] = item.value; return { patch: patch }; }
+  var entry = (def.replaces ? '' : def.label + ': ') + item.value.replace(/[;\s.]+$/, '') + ' (' + (item.evidence ? 'evidence ' + item.evidence : 'undated page, read ' + _today()) + ', ' + item.source + ')';
+  var had = def.replaces ? '' : String(saved[def.to] || '').trim();
+  var next = had ? had.replace(/[;\s]+$/, '') + '; ' + entry : entry;
+  if (next.length > PROFILE_TEXT_MAX) return { error: 'the ' + def.to.replace(/_/g, ' ') + ' field is full (' + PROFILE_TEXT_MAX + ' characters); nothing was saved' };
+  patch[def.to] = next;
+  return { patch: patch };
+}
+
+async function reviewProfileItem(key, index, fp, accept) {
+  var rec = _getProfileReview(key), item = rec && rec.items[index];
+  if (!item || _profileReviewBusy[key] || _profileFingerprint(item.field, item.value) !== fp) return;
+  rec.error = '';
+  if (accept) {
+    // An added entry is built on the current cell: without the saved profile, Accept would erase what is there.
+    if (!(MEMBER_PROFILES_STATUS && MEMBER_PROFILES_STATUS.ok)) { rec.error = 'Not saved: the saved profiles have not loaded, so this could overwrite one. Reload and try again.'; redrawOpenProfile(); return; }
+    var res = profileAcceptPatch(item, _profileRecord(key));
+    if (res.error) { rec.error = 'Not saved: ' + res.error + '.'; redrawOpenProfile(); return; }
+    _profileReviewBusy[key] = 'save'; redrawOpenProfile();
+    try {
+      await mipMemberWrite('set_member_profile', Object.assign({ member_key: key }, res.patch));
+      // The profile is re-applied from this record at every draw (p246r5), so the record is what must change.
+      if (!PROFILE_BY_KEY) PROFILE_BY_KEY = new Map();
+      var p = PROFILE_BY_KEY.get(key);
+      if (!p) { p = { member_key: key }; PROFILE_BY_KEY.set(key, p); }
+      Object.assign(p, res.patch, { research_status: 'completed', profile_updated: new Date().toISOString() });
+      invalidateMemberCaches();
+    } catch (e) {
+      delete _profileReviewBusy[key];
+      rec.error = 'Not saved: ' + String(e && e.message || e) + (/Unauthorized|403/.test(String(e && e.message)) ? ' — the backend needs the operator token (Settings → Operator Access).' : '');
+      redrawOpenProfile(); return;
+    }
+    delete _profileReviewBusy[key];
+  } else {
+    rec.rejected = (rec.rejected || []).concat(fp).slice(-60);
+  }
+  rec.items.splice(rec.items.indexOf(item), 1);
+  rec.note = (accept ? 'Saved: ' : 'Rejected: ') + PROFILE_FIELDS[item.field].label + '. ' + (rec.items.length ? rec.items.length + ' left to review.' : 'All reviewed.');
+  _setProfileReview(key, rec);
+  redrawOpenProfile();
+}
+
+function renderProfileReview(mem) {
+  if (!currentMuni) return '';
+  var key = _memKey(currentMuni.id, mem), rec = _getProfileReview(key) || {}, busy = _profileReviewBusy[key], items = rec.items || [];
+  var rows = items.map(function (it, i) {
+    var def = PROFILE_FIELDS[it.field];
+    if (!def) return '';
+    var saved = _profileRecord(key)[def.to];
+    var act = "reviewProfileItem('" + escAttr(key) + "'," + i + ",'" + escAttr(_profileFingerprint(it.field, it.value)) + "',";
+    return '<div class="profile-review-item"><div class="profile-review-main">' +
+      '<div class="detail-section-label">' + esc(def.label) + ' · Tier ' + def.tier + '</div>' +
+      (it.field === 'PHOTO' ? '<img class="member-photo" src="' + escUrl(it.value) + '" alt="Proposed photo" width="64" height="64" referrerpolicy="no-referrer">' : '<div class="profile-review-value">' + (def.link ? _srcLink(it.value, it.value) : esc(it.value)) + '</div>') +
+      '<div class="muni-update-sources">Source: ' + _srcLink(it.source) + (it.official ? ' (official)' : '') + ' · ' + (it.evidence ? 'evidence ' + esc(it.evidence) : 'no date on the page') +
+      (it.inSearch ? '' : ' · <b>not among the search results, open it before accepting</b>') + '</div>' +
+      (saved && (def.replaces || def.link || it.field === 'PHOTO') ? '<div class="muni-update-sources">Replaces: ' + esc(saved) + '</div>' : '') +
+      '</div><div class="profile-review-actions">' +
+      '<button class="update-profile-btn" onclick="' + act + 'true)"' + (busy ? ' disabled' : '') + '>✓ Accept</button>' +
+      '<button class="update-profile-btn" onclick="' + act + 'false)"' + (busy ? ' disabled' : '') + '>✕ Reject</button></div></div>';
+  }).join('');
+  return '<div class="vote-history-section" id="profile-review">' +
+    '<div class="profile-review-head"><div class="vote-history-title">Profile update' + (rec.ts ? ' · searched ' + esc(new Date(rec.ts).toLocaleDateString()) : '') + '</div>' +
+    '<button class="update-profile-btn" id="btn-update-profile" onclick="updateMemberProfile(\'' + escAttr(currentMuni.id) + '\',\'' + escAttr(key) + '\')"' + (busy ? ' disabled' : '') + ' title="One live search for this member. Nothing is saved until you accept it.">' + (busy === 'search' ? 'Searching…' : busy === 'save' ? 'Saving…' : 'Update Profile') + '</button></div>' +
+    (rec.error ? '<div class="profile-review-error">' + esc(rec.error) + '</div>' : '') +
+    '<div class="vote-history-empty">' + esc(rec.note || 'One live search for this member: public record and published pages only. Nothing is saved until you accept it.') + '</div>' +
+    rows + '</div>';
 }
 function switchView(name) {
   // p222r1: Profiles and Hearings are two doors into one DOM (#view-muni). The legacy name 'muni'
@@ -3327,7 +3314,6 @@ function renderMuniPanel() {
           Plan Commission Members (${(m.pc||[]).length})
         </button>` : ''}
         <div class="members-actions">
-          <button class="members-action-btn" id="btn-update-profiles" onclick="updateAllProfiles('${escAttr(m.id)}', this)" title="Research photo, LinkedIn, X, campaign site, civic affiliations for every member of both bodies">Update Profiles</button>
           <button class="members-action-btn" id="btn-update-members" onclick="updateMembersRoster('${escAttr(m.id)}', this)" title="Confirm who currently sits on the council and plan commission; changes are logged under the Municipality Summary">Update Members</button>
         </div>
       </div>
@@ -4659,37 +4645,7 @@ function renderMemberDetail(mem) {
           : ''}
     </div>
 
-    ${(function() {
-      const memId = mem.id || mem.name.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
-      const safeMemId = esc(memId);
-      const safeMemName = escAttr(mem.name || '');
-      const safeMuniName = escAttr(currentMuni ? (currentMuni.name || '') : '');
-      const memChatId = 'mem-' + memId;
-      const memContext = `You are an AI assistant for the Municipal Resource Dashboard. You are analyzing ${mem.name}, a ${mem.role || 'member'} of ${currentMuni ? currentMuni.name : 'this municipality'}, Indiana. Focus on their voting record on residential development, rezoning, annexation, and subdivision matters. Be specific and cite dates when possible.`;
-      const muniId = currentMuni ? currentMuni.id : '';
-      const muniName = currentMuni ? currentMuni.name : '';
-      const cachedRaw = localStorage.getItem(`profile_${muniId}_${memId}`);
-      let cachedHtml = '<div class="vote-history-empty">Click "Update Profile" to run AI research on this member.</div>';
-      if (cachedRaw) {
-        try {
-          const cached = JSON.parse(cachedRaw);
-          cachedHtml = `<div style="font-size:9px;color:var(--text-dim);">Cached ${esc(cached.timestamp)} — click Update Profile to refresh</div>`;
-        } catch(e) {}
-      }
-      return `<div class="vote-history-section">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-    <div class="vote-history-title">AI Research Profile</div>
-    <button class="update-profile-btn" id="vbtn-${safeMemId}"
-      onclick="researchMemberProfile('${escAttr(memId)}','${safeMemName}','${escAttr(muniId)}','${safeMuniName}',document.getElementById('profile-research-${escAttr(memId)}'),this)">
-      Update Profile
-    </button>
-  </div>
-  <div id="profile-research-${safeMemId}">
-    ${cachedHtml}
-  </div>
-</div>
-`;
-    })()}
+    ${renderProfileReview(mem)}
     </div>
   `;
 }
@@ -9703,7 +9659,6 @@ window.clearMuniCache = clearMuniCache;
 window.refreshMuniData = refreshMuniData;
 window.saveProfileSettings = saveProfileSettings;
 window.updateMemberVoteHistory = updateMemberVoteHistory;
-window.updateAllMemberVotes = updateAllMemberVotes;
 window.toggleChatPanel = toggleChatPanel;
 window.chatSend = chatSend;
 
