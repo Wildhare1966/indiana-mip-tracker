@@ -28,7 +28,7 @@ Idempotent: starts nothing if something already listens on 8778. Binds `127.0.0.
 `Cache-Control: no-store` on HTML; see the comment in `serve-mrd.bat`.)
 
 **Everything the app needs lives inside `mrd-ad682070b7/`** and is referenced **relatively** —
-`styles.css`, `dashboard.html`, `sales_dashboard.html`, `Data/`, `tests/smoke.html`. There are no
+`styles.css`, `dashboard.html`, `dossier/` and `Data/` (both gitignored), `tests/`. There are no
 absolute-root asset paths. That is what made the MIP-5 and MIP-7 root cleanups safe, and it is what
 to re-verify before moving anything.
 
@@ -60,10 +60,8 @@ build's.
 470 KB of build **`p80r4`**, not served, far behind the live build. **Do not "restore" it.**
 
 Ty ruled on 2026-08-29 (MIP-4) to **correct its header rather than delete the file**. That header
-names the live build, says who references it, and carries a maintenance line telling the next
-deploy to re-check it. ⚠ It still names `p168r2` as live (probed 2026-12-22, served is `p251r2`):
-the maintenance line has not been followed since. Trust `mrd-ad682070b7/index.html`'s own marker
-anyway.
+points at the live build's own marker and names no build number (MIP-11, 2026-12-31), so a deploy
+does not have to touch it.
 
 ⚠ **It no longer renders standalone.** Its only asset reference is root `styles.css`, deleted under
 MIP-5. Opening it gives an unstyled page — expected, not a fault. It is a reference artifact.

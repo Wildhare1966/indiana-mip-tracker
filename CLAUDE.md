@@ -1,6 +1,6 @@
-FILE-STAMP: 2026-12-22 | rev 6
+FILE-STAMP: 2026-12-31 | rev 7
 
-> **rev 6** — slimmed under hub SYS-151. Path-scoped rules moved word for word to
+> **rev 7** — adds "What the nav holds" (closes MIP-11). **rev 6** — slimmed under hub SYS-151. Path-scoped rules moved word for word to
 > [`.claude/rules/served-build.md`](.claude/rules/served-build.md) and
 > [`.claude/rules/app-writes.md`](.claude/rules/app-writes.md); the rev 1–5 log and dated notes to
 > [`docs/STATUS-ARCHIVE.md`](docs/STATUS-ARCHIVE.md). Stale build number `p168r2` dropped.
@@ -55,6 +55,11 @@ sibling, so `styles.css` and both embedded dashboards are refused.
 
 **Bump the build marker on every deploy** — line 2 **and** the `styles.css?v=` querystring on
 line 14, together. **Run `mrd-ad682070b7/tests/smoke.html` before shipping.**
+
+**What the nav holds.** Profiles and Hearings are two doors into one DOM (`#view-muni`, switched by
+`muniMode`). Sales Disclosures, Video Console, Cropper and Map are **launchers** that open a new tab,
+not views, and the Sales Disclosures dashboard is never framed. The Zonda button is retired; its view
+is kept. The page's CSP allows `img-src https:` so member photos can load.
 
 **This working copy is the source of truth for front-end edits** (established 2026-08-15). Edit in
 place, commit, push — **no per-session temporary clones.**
