@@ -1,86 +1,62 @@
 # HANDOFF — Indiana MIP Tracker (MRD front end)
 
-HANDOFF-STAMP: 2026-10-22 | rev 14
+HANDOFF-STAMP: 2026-12-31 | rev 15
 
 > **Read first:** [`CLAUDE.md`](CLAUDE.md) → this file → [`docs/OPEN-ITEMS.md`](docs/OPEN-ITEMS.md).
 > Backend coordinates: `C:\Users\ty\Claude_Code\indiana-agenda-tracker\ARCHITECTURE.md` §0 is the
-> source of truth. rev 13 (2026-10-21, the p221r1 → p222r4 day: launchers, Profiles / Hearings, the
-> backend wiring) and earlier are in [`docs/HANDOFF-ARCHIVE.md`](docs/HANDOFF-ARCHIVE.md).
+> source of truth. rev 14 (2026-10-22, `p223r1`, the roster protocol) and earlier are in
+> [`docs/HANDOFF-ARCHIVE.md`](docs/HANDOFF-ARCHIVE.md).
 
 ## One line
 
-Build **`p223r1`**: Update Members is now the **roster protocol** — an evidence-bound monthly check
-(official site → minutes → county election board → press; no Ballotpedia, no memory) where only an
-official source can save a DEPARTED, NEW or CHANGED verdict, with **Accept / Reject / Restore** on the
-member cards as the review step. Next: **MIP-19**, Update Profiles moves onto the member profile, one
-member at a time, replacing the old AI Research block. Backend monthly schedule proposed as a card.
+Build **`p257r1`**: Update Profile lives on each member's own profile, one search per click, nothing
+saved without Accept. A free monthly roster check is scheduled for the 20th. Next: Ty's first live
+click (**MIP-22**) and Update Members on the flagged towns (**MIP-23**).
 
-## Live coordinates (probed 2026-10-22 on this desktop)
+## Live coordinates (probed 2026-12-31 on this desktop)
 
 | Thing | State |
 |---|---|
-| Repo | `main` @ **`0a74570`** (`p223r1`; yesterday's `a628982` `p222r4` … `38b6c4d` `p221r1`) plus this close-out commit, pushed — public remote `Wildhare1966/indiana-mip-tracker` |
-| Served build | **`p223r1`** on both markers — `mrd-ad682070b7/index.html` line 2 and `styles.css?v=` line 14; `http://localhost:8778/mrd-ad682070b7/` (listener `127.0.0.1:8778`, `200`) |
-| Nav | Overview · **Profiles** · **Hearings** · Agenda Items · Youtube Items · Candidates · Jurisdiction Status · Tracked Projects · Tracked Topics · **Schedule Builder** · ┃ Sales Disclosures ↗ · Video Console ↗ · Cropper ↗ · Map ↗ · ⚙ Settings. Zonda commented out, view retained |
-| Apps group | Sales Disclosures → `http://localhost:8765/sales_dashboard.html` (never a frame: the dashboard switches datasets when framed) · Video Console → `127.0.0.1:8766` · Cropper → `127.0.0.1:8756` · Map → `https://map.wildhare.app/` |
-| Profiles / Hearings | two nav doors on one DOM (`#view-muni`, `muniMode`); the profile renders inline below the member list; Update Profiles / Update Members at the right of the tab row; update log under the Municipality Summary |
-| Backend | `C:\Users\ty\Claude_Code\indiana-agenda-tracker`, deploy **@589** (P224): grounded `gemini_proxy`, `upsert_member` (GET) / `set_member_profile` (POST) on the `Members` sheet; P225 (HEAD only): the weekly research batch skips `departed`, researches `new` first |
-| Operator token | `localStorage` `mip_auth_token`, Settings → Operator Access; present in Ty's Chrome on `localhost:8778`, none in the built-in browser pane |
-| Board | `docs/OPEN-ITEMS.md` **rev 17** — **MIP-19** (CC) and **MIP-11** (CC) open; **MIP-18** closed today; MIP-12..17 rotated to the archive |
-| Untracked | `serve-mrd.log` |
-
-⚠ Re-probe before relying on the build number (doctrine item 14).
-⛔ `CLAUDE.md` still says `p168r2` and lists the removed `sales_dashboard.html` — **MIP-11**.
+| Repo | `main` @ `c648397` plus this close-out commit, pushed; public remote `Wildhare1966/indiana-mip-tracker` |
+| Served build | **`p257r1`** on both markers; `http://localhost:8778/mrd-ad682070b7/` answers 200 |
+| Backend | not touched this session. Routes used: grounded `gemini_proxy`, `upsert_member`, `set_member_profile` |
+| Operator token | `localStorage` `mip_auth_token`, per origin; none in the built-in browser pane |
+| Scheduled task | `mrd-roster-check-monthly`, 6:45 AM on the 20th, first run 2027-01-20 |
+| Board | `docs/OPEN-ITEMS.md` rev 19: **MIP-20** (CC), **MIP-22** and **MIP-23** (TY) open |
+| Local only | `mrd-ad682070b7/dossier/` (gitignored): `roster-check.md` / `.json`, `profile-links.json`, `westfield.json` |
 
 ## What shipped this session
 
-1. **Roster protocol** (`updateMembersRoster`). The prompt names the jurisdiction's official hosts
-   (learned from its agenda / minutes / reference URLs), orders the sources, fixes the role vocabulary
-   (President · Vice President · Member, then the seat) and adds an `EVIDENCE_DATE` column. The page
-   grades every SOURCE itself (`_sourceTier`: 1 own site, 2 other `.gov` / `.in.us`, 4 press, 5
-   none / redirect / Ballotpedia) and downgrades a DEPARTED, NEW or CHANGED verdict without tier ≤ 2 to
-   UNVERIFIED, which never writes. The log shows the hosts searched, the evidence date per line and
-   the downgrade count.
-2. **Review step.** NEW cards carry ✓ Accept (status `current`) and ✕ Reject (status `departed`);
-   departed cards carry ↩ Restore. One `upsert_member` each, one log entry, no search.
-3. **Verified** with no token: Lebanon's official host resolves to `lebanon.in.gov`; tiers grade
-   own-site 1, a sub-host 1, `boonecounty.in.gov` 2, press 4, Ballotpedia and redirects 5; a synthetic
-   NEW card shows both buttons and a departed card shows Restore; Reject reaches the live route and
-   logs `Unauthorized`; smoke 13/20 with the seven no-token 403s; no console errors. Full record
-   **MIP-18**. ⚠ A live grounded run with the new prompt is Ty's first click.
+1. **MIP-19**, `p257r1`: `updateMemberProfile`, `gradeProfileReply`, `reviewProfileItem` and
+   `renderProfileReview` in `index.html`; gate tests in `mrd-ad682070b7/tests/profile-review.test.js`.
+2. **MIP-21**: `tools/roster_check.py` and its schedule.
+3. **MIP-11**: no live build number in the `MIP_Platform.html` header; `CLAUDE.md` rev 7.
 
 ## Gotchas carried forward
 
-- ⚠ **A verdict is only as good as its source tier.** The page, not the model, decides what counts;
-  if a town's own site is not among `agenda_landing_url`, `minutes_landing_url` or its
-  `JURISDICTION_REFS` URLs, only `.gov` / `.in.us` pages rank as official there — check the log's
-  "Official hosts searched first" line when everything downgrades.
-- ⚠ **Writes never retry; the first `Unauthorized` stops them.** A successful write drops the four
-  warm caches so the next load re-reads the sheet. Only the update log is browser-local.
-- ⚠ **`callGeminiProxy` forwards named fields only** — a new Gemini option must be added to the body
-  it builds. `grounding` lands on `callGeminiProxy.lastGrounding`.
-- ⛔ **Do not re-embed the Sales Disclosures dashboard**, and keep its launcher on `localhost`, not
-  `127.0.0.1` (review edits live in that origin's `localStorage`).
-- ⚠ **The built-in browser pane is not a launcher test bed**: loopback `window.open` navigates the
-  same tab, external ones are blocked. Verify launchers by `curl`.
-- ⚠ **Line endings.** `index.html` / `styles.css` sit LF on disk, the Markdown lanes CRLF; preserve
-  whatever each file has. ⚠ **Smoke fails, not skips, without a token** (7 × 403 is the documented
-  result). ⛔ `*-ops.html` stay untracked. ⛔ `refreshHearings()` is not dead code. ⛔ Never `file://`.
-  ⛔ Do not restore or delete `MIP_Platform.html`. ⚠ `indiana-mip-tracker` ≠ `indiana-agenda-tracker`.
+- ⚠ **Accept adds to the current cell.** It refuses when the saved profiles have not loaded, or the
+  cell would pass 2,000 characters (the backend cuts longer text without saying so).
+- ⚠ **A profile is redrawn from `PROFILE_BY_KEY`.** A write must update that record, not just `mem`.
+- ⚠ **Pending results live in this browser** (`mip_profile_review_v1`) until accepted or rejected.
+- ⚠ **A name missing from a town's page is a lead, not a departure.** Never bypass a site that
+  refuses the check (Fishers, Noblesville, Martinsville and Plainfield answer 403).
+- ⚠ **The page grades every source** (`_sourceTier`); a change needs the town's own site or another
+  `.gov` / `.in.us` page. ⚠ **Writes never retry**; the first `Unauthorized` stops them.
+- ⚠ **`callGeminiProxy` forwards named fields only**; `grounding` lands on `callGeminiProxy.lastGrounding`.
+- ⛔ **Do not re-embed the Sales Disclosures dashboard**; keep its launcher on `localhost`.
+- ⚠ **Smoke fails, not skips, without a token** (13/20, seven 403s). ⛔ `*-ops.html` stay untracked.
+  ⛔ `refreshHearings()` is not dead code. ⛔ Never `file://`. ⛔ Do not restore or delete
+  `MIP_Platform.html`. ⚠ `indiana-mip-tracker` ≠ `indiana-agenda-tracker`.
 
 ## ✦ The reflective lesson
 
-**Let the model report; let the page decide.** Yesterday's prompt accepted any URL as evidence and
-the sheet got a Google redirect as a source. Today the gate lives in code that grades the host, and
-the model's only job is to say what it saw and where. The same split belongs in the profiles work:
-the operator's Accept is the write, never the model's confidence.
+**Check for free before searching for money.** Most rosters can be confirmed by looking for the names
+on the town's own page. The billed search is only for the towns where a name is gone.
 
 ## Next session
 
-1. **MIP-19** — Update Profiles per member: move the button onto the profile, one member per click,
-   per-field source links, accept / reject before the sheet, remove the old "AI Research Profile" block.
-2. **Backend monthly roster schedule** — proposed as a session card 2026-10-22 (two jurisdictions a
-   day, all 41 in early January and after the November 2027 election, minutes-keyword re-queue).
-3. **MIP-11** — `CLAUDE.md` rev 6, whole-file.
+1. After Ty's first live click (**MIP-22**): tune the prompt or the private-fact filter on what came back.
+2. **MIP-20**: recount the write routes in `.claude/rules/app-writes.md`.
+3. Read the 2027-01-20 roster check; add official site addresses for the towns it could not check.
 
 ⛔ **Do not recreate `STATUS.md`.** It was retired deliberately (MIP-9).
