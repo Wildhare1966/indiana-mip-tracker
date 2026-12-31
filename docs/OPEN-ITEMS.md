@@ -38,15 +38,15 @@ carried forward.
 
 ## Needs Ty — decisions and approvals
 
-*Nothing outstanding.* (No table here deliberately — an empty header row is not a valid row under
-the format contract.)
+| ID | Owner | Item | Why it matters | Blocked by |
+|---|---|---|---|---|
+| **MIP-22** | TY | Run the first live **Update Profile** (one billed search, needs the operator token): open one member under Profiles, press Update Profile, accept or reject each result. | The button is tested with stubbed replies only; no real Gemini reply has passed through the new prompt. Ty chose to click it himself, 2026-12-31. | — |
+| **MIP-23** | TY | Press **Update Members** (billed, one search per town) for the towns today's roster check flagged. Read by eye 2026-12-31: Greenfield council, McCordsville council, Cicero council, Lebanon PC. Flagged by the tool only: Cicero PC, Greenwood council, Bargersville, McCordsville PC, New Palestine, Cumberland PC. Detail: `mrd-ad682070b7/dossier/roster-check.md` (local only). | The official sites no longer list some members the MRD shows as current. | — |
 
 ## Claude Code can execute — say the word
 
 | ID | Owner | Item | Why it matters | Blocked by |
 |---|---|---|---|---|
-| **MIP-22** | TY | Run the first live **Update Profile** (one billed search, needs the operator token): open one member under Profiles, press Update Profile, accept or reject each result. | The button is tested with stubbed replies only; no real Gemini reply has passed through the new prompt. Ty chose to click it himself, 2026-12-31. | — |
-| **MIP-23** | TY | Press **Update Members** (billed, one search per town) for the towns today's roster check flagged. Read by eye 2026-12-31: Greenfield council, McCordsville council, Cicero council, Lebanon PC. Flagged by the tool only: Cicero PC, Greenwood council, Bargersville, McCordsville PC, New Palestine, Cumberland PC. Detail: `mrd-ad682070b7/dossier/roster-check.md` (local only). | The official sites no longer list some members the MRD shows as current. | — |
 | **MIP-20** | CC | Recount the app's write routes and rebuild the table in `.claude/rules/app-writes.md` (added 2026-12-22, rev 18; Ty ruled to board it). The table dates from August (23 routes); the page now has 50 distinct `action=` strings, reads included. | A stale write-route table misleads any session changing the backend calls. | — |
 
 ## Recently closed
